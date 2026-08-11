@@ -1,0 +1,1679 @@
+openapi: 3.0.3
+info:
+  title: Tennis Meetup MVP API
+  version: 1.0.0
+  description: |
+    Approved REST contract baseline for the Tennis Meetup MVP.
+    Provisional descriptions and x-provisional markers identify fields or
+    operations that remain dependent on product decisions.
+x-baseline-status: APPROVED
+x-source-documents:
+  - ../product/product-brief.md
+  - ../ux/user-flows.md
+  - ../architecture/architecture.md
+servers:
+  - url: https://api.tennis-meetup.example
+    description: Placeholder production URL
+tags:
+  - name: Account
+  - name: Profile
+  - name: Locations and courts
+  - name: Hit requests
+  - name: Interests
+  - name: Matches
+  - name: Hits
+  - name: Safety
+security:
+  - bearerAuth: []
+paths:
+  /me:
+    get:
+      tags: [Account]
+      summary: Get the current account
+      operationId: getMe
+      responses:
+        '200':
+          description: Current account
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserAccount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /me/eligibility:
+    post:
+      tags: [Account]
+      summary: Record adult eligibility
+      description: Provisional shape pending the final 18+ verification policy.
+      operationId: recordEligibility
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EligibilityInput'
+            example:
+              adultConfirmed: true
+              method: SELF_ATTESTATION
+      responses:
+        '200':
+          description: Eligibility recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Eligibility'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /me/profile:
+    get:
+      tags: [Profile]
+      summary: Get the current player profile
+      operationId: getMyProfile
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Player profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Profile]
+      summary: Replace the current player profile
+      operationId: replaceMyProfile
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlayerProfileInput'
+            example:
+              displayName: Alex
+              skill:
+                scale: SELF_REPORTED_V1
+                value: INTERMEDIATE
+              utr: 4.2
+              location:
+                areaId: area_central-auckland
+                radiusKm: 15
+              availabilityWindows:
+                - start: '2026-08-20T10:00:00+12:00'
+                  end: '2026-08-20T12:00:00+12:00'
+                  timeZone: Pacific/Auckland
+              preferredCourtIds:
+                - crt_auckland_central_01
+      responses:
+        '200':
+          description: Updated player profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlayerProfile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /me/profile/location:
+    put:
+      tags: [Profile]
+      summary: Replace location preference
+      operationId: replaceMyLocationPreference
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationPreferenceInput'
+      responses:
+        '200':
+          description: Updated location preference
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocationPreference'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /me/profile/availability:
+    put:
+      tags: [Profile]
+      summary: Replace profile availability windows
+      operationId: replaceMyAvailability
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AvailabilityInput'
+      responses:
+        '200':
+          description: Updated availability windows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AvailabilityWindow'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /locations/areas:
+    get:
+      tags: [Locations and courts]
+      summary: Search approved areas
+      operationId: listAreas
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: query
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 100
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Area page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AreaPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /courts:
+    get:
+      tags: [Locations and courts]
+      summary: List curated courts and clubs
+      operationId: listCourts
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: areaId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: query
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 100
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Court page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CourtPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /courts/{courtId}:
+    get:
+      tags: [Locations and courts]
+      summary: Get a curated court or club
+      operationId: getCourt
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: courtId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Court
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Court'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /hit-requests:
+    post:
+      tags: [Hit requests]
+      summary: Create and publish a Looking for a Hit request
+      description: The client performs review locally; this operation creates an OPEN request.
+      operationId: createHitRequest
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HitRequestInput'
+            example:
+              skill:
+                scale: SELF_REPORTED_V1
+                value: INTERMEDIATE
+              utr: 4.2
+              location:
+                areaId: area_central-auckland
+                radiusKm: 15
+              availabilityWindows:
+                - start: '2026-08-20T10:00:00+12:00'
+                  end: '2026-08-20T12:00:00+12:00'
+                  timeZone: Pacific/Auckland
+              preferredCourtIds:
+                - crt_auckland_central_01
+      responses:
+        '201':
+          description: Created open request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitRequest'
+              example:
+                id: hr_01J123ABC
+                status: OPEN
+                owner:
+                  displayName: Alex
+                  skill:
+                    scale: SELF_REPORTED_V1
+                    value: INTERMEDIATE
+                  utr: 4.2
+                  areaLabel: Central Auckland
+                  distanceBand: null
+                  availabilityWindows: []
+                  preferredCourts: []
+                skill:
+                  scale: SELF_REPORTED_V1
+                  value: INTERMEDIATE
+                utr: 4.2
+                location:
+                  areaId: area_central-auckland
+                  areaLabel: Central Auckland
+                  radiusKm: 15
+                availabilityWindows:
+                  - start: '2026-08-20T10:00:00+12:00'
+                    end: '2026-08-20T12:00:00+12:00'
+                    timeZone: Pacific/Auckland
+                preferredCourts: []
+                interestCount: 0
+                matchReasons: []
+                createdAt: '2026-08-11T00:00:00Z'
+                updatedAt: '2026-08-11T00:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    get:
+      tags: [Hit requests]
+      summary: Browse nearby or suggested active requests
+      operationId: listHitRequests
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: view
+          in: query
+          required: false
+          description: nearby and suggested use the same deterministic matching module.
+          schema:
+            type: string
+            enum: [nearby, suggested]
+            default: nearby
+        - name: areaId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: radiusKm
+          in: query
+          required: false
+          description: Proposed bounds; final units and limits remain open.
+          schema:
+            type: number
+            format: float
+            minimum: 1
+            maximum: 100
+        - name: skillLevel
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: availabilityFrom
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: availabilityTo
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: courtId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [relevance, distance, soonest]
+            default: relevance
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Privacy-filtered request page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitRequestPage'
+              example:
+                items: []
+                nextCursor: null
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me/hit-requests:
+    get:
+      tags: [Hit requests]
+      summary: List the current user's hit requests
+      operationId: listMyHitRequests
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/HitRequestStatus'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Owned request page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitRequestPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /hit-requests/{requestId}:
+    parameters:
+      - name: requestId
+        in: path
+        required: true
+        schema:
+          type: string
+      - $ref: '#/components/parameters/CorrelationId'
+    get:
+      tags: [Hit requests]
+      summary: Get a visible hit request
+      operationId: getHitRequest
+      responses:
+        '200':
+          description: Privacy-filtered hit request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Hit requests]
+      summary: Edit an owned open or paused request
+      operationId: patchHitRequest
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HitRequestPatch'
+      responses:
+        '200':
+          description: Updated request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /hit-requests/{requestId}/pause:
+    post:
+      tags: [Hit requests]
+      summary: Pause an owned open request
+      operationId: pauseHitRequest
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Paused request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /hit-requests/{requestId}/resume:
+    post:
+      tags: [Hit requests]
+      summary: Resume an owned paused request
+      operationId: resumeHitRequest
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Resumed request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /hit-requests/{requestId}/cancel:
+    post:
+      tags: [Hit requests]
+      summary: Cancel an owned request
+      operationId: cancelHitRequest
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cancelled request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /hit-requests/{requestId}/interests:
+    post:
+      tags: [Interests]
+      summary: Express interest in an open request
+      operationId: createInterest
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Interest created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Interest'
+              example:
+                id: int_01J123ABC
+                requestId: hr_01J123ABC
+                status: ACTIVE
+                createdAt: '2026-08-11T00:05:00Z'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    get:
+      tags: [Interests]
+      summary: Review interests on an owned request
+      operationId: listRequestInterests
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/InterestStatus'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Interest page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterestPage'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /me/interests:
+    get:
+      tags: [Interests]
+      summary: List interests made by the current user
+      operationId: listMyInterests
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/InterestStatus'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Interest page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterestPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /hit-requests/{requestId}/interests/{interestId}/accept:
+    post:
+      tags: [Matches]
+      summary: Accept an interested player
+      description: The request owner accepts one active interest. The resulting status depends on the approved acceptance mode.
+      operationId: acceptInterest
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: interestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '201':
+          description: Match and hit created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Match'
+              example:
+                id: mat_01J123ABC
+                requestId: hr_01J123ABC
+                status: CONFIRMED
+                acceptanceMode: REQUEST_OWNER_ACCEPTS
+                handoffAvailable: true
+                hitId: hit_01J123ABC
+                createdAt: '2026-08-11T00:10:00Z'
+                updatedAt: '2026-08-11T00:10:00Z'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /hit-requests/{requestId}/interests/{interestId}/decline:
+    post:
+      tags: [Interests]
+      summary: Decline an interest
+      operationId: declineInterest
+      parameters:
+        - name: requestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: interestId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Declined interest
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Interest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /me/matches:
+    get:
+      tags: [Matches]
+      summary: List current user's matches
+      operationId: listMyMatches
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/MatchStatus'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Match page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MatchPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /matches/{matchId}:
+    get:
+      tags: [Matches]
+      summary: Get a match
+      operationId: getMatch
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Match'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /matches/{matchId}/confirm:
+    post:
+      tags: [Matches]
+      summary: Confirm a match in mutual-confirmation mode
+      description: Conditional endpoint. Use only if product selects mutual confirmation.
+      x-provisional: true
+      operationId: confirmMatch
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Confirmed match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Match'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /matches/{matchId}/handoff:
+    post:
+      tags: [Matches]
+      summary: Issue an authorized WhatsApp handoff
+      operationId: issueWhatsAppHandoff
+      parameters:
+        - name: matchId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                platform:
+                  type: string
+                  enum: [WEB, IOS, ANDROID]
+      responses:
+        '200':
+          description: Approved WhatsApp handoff
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Handoff'
+              example:
+                handoffId: hdo_01J123ABC
+                channel: WHATSAPP
+                handoffUrl: https://wa.me/<approved-recipient>?text=<encoded-context>
+                expiresAt: '2026-08-20T00:15:00Z'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /me/hits:
+    get:
+      tags: [Hits]
+      summary: List current user's hits
+      operationId: listMyHits
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/HitStatus'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Hit page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HitPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /hits/{hitId}:
+    get:
+      tags: [Hits]
+      summary: Get a hit
+      operationId: getHit
+      parameters:
+        - name: hitId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '200':
+          description: Hit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hit'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /hits/{hitId}/cancel:
+    post:
+      tags: [Hits]
+      summary: Cancel a hit
+      operationId: cancelHit
+      parameters:
+        - name: hitId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Cancelled hit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hit'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /hits/{hitId}/complete:
+    post:
+      tags: [Hits]
+      summary: Complete a hit
+      operationId: completeHit
+      parameters:
+        - name: hitId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                played:
+                  type: boolean
+                  default: true
+      responses:
+        '200':
+          description: Completed hit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Hit'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /blocks:
+    post:
+      tags: [Safety]
+      summary: Block another user
+      operationId: createBlock
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BlockInput'
+      responses:
+        '201':
+          description: Block created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Block'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /blocks/{userId}:
+    delete:
+      tags: [Safety]
+      summary: Remove a block
+      description: Conditional endpoint; availability depends on the final safety policy.
+      x-provisional: true
+      operationId: deleteBlock
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: '#/components/parameters/CorrelationId'
+      responses:
+        '204':
+          description: Block removed
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reports:
+    post:
+      tags: [Safety]
+      summary: Report a user or interaction
+      operationId: createReport
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportInput'
+      responses:
+        '201':
+          description: Report receipt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token issued by the managed authentication provider.
+  parameters:
+    CorrelationId:
+      name: X-Correlation-Id
+      in: header
+      required: false
+      description: Opaque request correlation identifier. The API generates one if omitted.
+      schema:
+        type: string
+        maxLength: 100
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Required for important state-changing operations. Reuse returns the original result; reuse with a different request returns 409.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 200
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+  responses:
+    BadRequest:
+      description: Invalid input
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Authentication required or invalid
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Authenticated but not eligible or authorized
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Resource not found or not visible
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Duplicate, stale, or invalid state transition
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: Temporary service or dependency failure
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [type, title, status, code, message, correlationId]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+        message:
+          type: string
+        fieldErrors:
+          type: array
+          items:
+            $ref: '#/components/schemas/FieldError'
+        correlationId:
+          type: string
+    FieldError:
+      type: object
+      required: [field, code, message]
+      properties:
+        field:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+    UserAccount:
+      type: object
+      required: [id, eligibilityStatus, createdAt]
+      properties:
+        id:
+          type: string
+          example: usr_01J123ABC
+        eligibilityStatus:
+          type: string
+          enum: [REQUIRED, ELIGIBLE, RESTRICTED]
+        createdAt:
+          type: string
+          format: date-time
+    EligibilityInput:
+      type: object
+      required: [adultConfirmed, method]
+      properties:
+        adultConfirmed:
+          type: boolean
+        method:
+          type: string
+          description: Provisional enum pending final age-gating policy.
+          enum: [SELF_ATTESTATION]
+    Eligibility:
+      type: object
+      required: [status, method, recordedAt]
+      properties:
+        status:
+          type: string
+          enum: [ELIGIBLE, RESTRICTED]
+        method:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+    Skill:
+      type: object
+      required: [scale, value]
+      properties:
+        scale:
+          type: string
+          enum: [SELF_REPORTED_V1]
+        value:
+          type: string
+          description: Configured skill value; labels and compatibility rules remain product decisions.
+    LocationPreferenceInput:
+      type: object
+      required: [areaId, radiusKm]
+      properties:
+        areaId:
+          type: string
+        radiusKm:
+          type: number
+          format: float
+          minimum: 1
+          maximum: 100
+          description: Proposed MVP bounds; final units and limits remain open.
+    LocationPreference:
+      allOf:
+        - $ref: '#/components/schemas/LocationPreferenceInput'
+        - type: object
+          required: [areaLabel]
+          properties:
+            areaLabel:
+              type: string
+    AvailabilityWindow:
+      type: object
+      required: [start, end, timeZone]
+      properties:
+        start:
+          type: string
+          format: date-time
+        end:
+          type: string
+          format: date-time
+        timeZone:
+          type: string
+          description: IANA time-zone identifier.
+          example: Pacific/Auckland
+    AvailabilityInput:
+      type: object
+      required: [availabilityWindows]
+      properties:
+        availabilityWindows:
+          type: array
+          minItems: 0
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+    CourtSummary:
+      type: object
+      required: [id, name, areaId, areaLabel]
+      properties:
+        id:
+          type: string
+          example: crt_auckland_central_01
+        name:
+          type: string
+        clubName:
+          type: string
+          nullable: true
+        areaId:
+          type: string
+        areaLabel:
+          type: string
+    Court:
+      allOf:
+        - $ref: '#/components/schemas/CourtSummary'
+        - type: object
+          required: [active]
+          properties:
+            active:
+              type: boolean
+    Area:
+      type: object
+      required: [id, label]
+      properties:
+        id:
+          type: string
+          example: area_central-auckland
+        label:
+          type: string
+    PlayerProfileInput:
+      type: object
+      required: [displayName, skill, location, availabilityWindows, preferredCourtIds]
+      properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        skill:
+          $ref: '#/components/schemas/Skill'
+        utr:
+          type: number
+          format: float
+          nullable: true
+          description: Optional and unverified in MVP; final validation range is open.
+        location:
+          $ref: '#/components/schemas/LocationPreferenceInput'
+        availabilityWindows:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+        preferredCourtIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+    PlayerProfile:
+      allOf:
+        - $ref: '#/components/schemas/PlayerProfileInput'
+        - type: object
+          required: [id, areaLabel, preferredCourts, updatedAt]
+          properties:
+            id:
+              type: string
+              example: prf_01J123ABC
+            areaLabel:
+              type: string
+            preferredCourts:
+              type: array
+              items:
+                $ref: '#/components/schemas/CourtSummary'
+            updatedAt:
+              type: string
+              format: date-time
+    PlayerMatchView:
+      type: object
+      required: [displayName, skill, areaLabel, availabilityWindows, preferredCourts]
+      properties:
+        displayName:
+          type: string
+        skill:
+          $ref: '#/components/schemas/Skill'
+        utr:
+          type: number
+          format: float
+          nullable: true
+        areaLabel:
+          type: string
+        distanceBand:
+          type: string
+          nullable: true
+          example: WITHIN_10_KM
+        availabilityWindows:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+        preferredCourts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtSummary'
+    HitRequestInput:
+      type: object
+      required: [skill, location, availabilityWindows]
+      properties:
+        skill:
+          $ref: '#/components/schemas/Skill'
+        utr:
+          type: number
+          format: float
+          nullable: true
+        location:
+          $ref: '#/components/schemas/LocationPreferenceInput'
+        availabilityWindows:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+        preferredCourtIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+    HitRequestPatch:
+      type: object
+      minProperties: 1
+      properties:
+        skill:
+          $ref: '#/components/schemas/Skill'
+        utr:
+          type: number
+          format: float
+          nullable: true
+        location:
+          $ref: '#/components/schemas/LocationPreferenceInput'
+        availabilityWindows:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+        preferredCourtIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+    HitRequestStatus:
+      type: string
+      enum: [OPEN, PAUSED, MATCHED, CANCELLED, EXPIRED]
+    HitRequest:
+      type: object
+      required: [id, status, owner, skill, location, availabilityWindows, preferredCourts, interestCount, matchReasons, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          example: hr_01J123ABC
+        status:
+          $ref: '#/components/schemas/HitRequestStatus'
+        owner:
+          $ref: '#/components/schemas/PlayerMatchView'
+        skill:
+          $ref: '#/components/schemas/Skill'
+        utr:
+          type: number
+          format: float
+          nullable: true
+        location:
+          allOf:
+            - $ref: '#/components/schemas/LocationPreference'
+          description: Public responses contain area and radius, never raw coordinates.
+        availabilityWindows:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+        preferredCourts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtSummary'
+        interestCount:
+          type: integer
+          minimum: 0
+        matchReasons:
+          type: array
+          items:
+            type: string
+            enum: [SKILL_COMPATIBLE, AVAILABILITY_OVERLAP, WITHIN_TRAVEL_RADIUS, PREFERRED_COURT]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    InterestStatus:
+      type: string
+      enum: [ACTIVE, ACCEPTED, DECLINED, EXPIRED]
+    Interest:
+      type: object
+      required: [id, requestId, interestedPlayer, status, createdAt]
+      properties:
+        id:
+          type: string
+          example: int_01J123ABC
+        requestId:
+          type: string
+        interestedPlayer:
+          $ref: '#/components/schemas/PlayerMatchView'
+        status:
+          $ref: '#/components/schemas/InterestStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    MatchStatus:
+      type: string
+      enum: [AWAITING_CONFIRMATION, CONFIRMED, CANCELLED]
+    Match:
+      type: object
+      required: [id, requestId, status, acceptanceMode, handoffAvailable, hitId, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          example: mat_01J123ABC
+        requestId:
+          type: string
+        status:
+          $ref: '#/components/schemas/MatchStatus'
+        acceptanceMode:
+          type: string
+          enum: [REQUEST_OWNER_ACCEPTS, MUTUAL_CONFIRMATION]
+        requester:
+          $ref: '#/components/schemas/PlayerMatchView'
+        otherPlayer:
+          $ref: '#/components/schemas/PlayerMatchView'
+        handoffAvailable:
+          type: boolean
+        hitId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    HitStatus:
+      type: string
+      enum: [AWAITING_CONFIRMATION, UPCOMING, ACTIVE, COMPLETED, CANCELLED]
+    Hit:
+      type: object
+      required: [id, matchId, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          example: hit_01J123ABC
+        matchId:
+          type: string
+        status:
+          $ref: '#/components/schemas/HitStatus'
+        requestId:
+          type: string
+        otherPlayer:
+          $ref: '#/components/schemas/PlayerMatchView'
+        availabilityWindows:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilityWindow'
+        preferredCourts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtSummary'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    Handoff:
+      type: object
+      required: [handoffId, channel, handoffUrl]
+      properties:
+        handoffId:
+          type: string
+        channel:
+          type: string
+          enum: [WHATSAPP]
+        handoffUrl:
+          type: string
+          format: uri
+          description: Sensitive short-lived or approved link; never log or expose before authorization.
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+    BlockInput:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+    Block:
+      type: object
+      required: [userId, createdAt]
+      properties:
+        userId:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+    ReportInput:
+      type: object
+      required: [targetUserId, reasonCode]
+      properties:
+        targetUserId:
+          type: string
+        contextType:
+          type: string
+          enum: [HIT_REQUEST, INTEREST, MATCH, HIT]
+        contextId:
+          type: string
+        reasonCode:
+          type: string
+          description: Final moderation taxonomy is pending.
+        details:
+          type: string
+          maxLength: 2000
+    ReportReceipt:
+      type: object
+      required: [reportId, receivedAt]
+      properties:
+        reportId:
+          type: string
+        receivedAt:
+          type: string
+          format: date-time
+    AreaPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Area'
+        nextCursor:
+          type: string
+          nullable: true
+    CourtPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Court'
+        nextCursor:
+          type: string
+          nullable: true
+    HitRequestPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HitRequest'
+        nextCursor:
+          type: string
+          nullable: true
+    InterestPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Interest'
+        nextCursor:
+          type: string
+          nullable: true
+    MatchPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Match'
+        nextCursor:
+          type: string
+          nullable: true
+    HitPage:
+      type: object
+      required: [items, nextCursor]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Hit'
+        nextCursor:
+          type: string
+          nullable: true
