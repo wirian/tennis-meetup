@@ -4,9 +4,17 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "prebuild": "pnpm --filter @tennis-meetup/api-contract build && pnpm --filter @tennis-meetup/auth-client build",
+    "pretest": "pnpm --filter @tennis-meetup/api-contract build && pnpm --filter @tennis-meetup/auth-client build",
+    "pretypecheck": "pnpm --filter @tennis-meetup/api-contract build && pnpm --filter @tennis-meetup/auth-client build",
     "build": "tsc -p tsconfig.json",
     "dev": "node ../../scripts/run-shell.mjs mobile",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.57.4",
+    "@tennis-meetup/api-contract": "workspace:*",
+    "@tennis-meetup/auth-client": "workspace:*"
   }
 }

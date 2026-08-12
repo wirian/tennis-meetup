@@ -4,22 +4,30 @@
   "private": true,
   "packageManager": "pnpm@11.16.0",
   "engines": {
-    "node": ">=18.17.0",
+    "node": ">=20.0.0",
     "pnpm": ">=11.0.0"
   },
   "scripts": {
+    "api:contract:check": "node scripts/validate-openapi.mjs",
     "build": "pnpm -r --if-present build",
     "check": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @tennis-meetup/api migrate",
+    "db:migrations:check": "pnpm --filter @tennis-meetup/api migrations:check",
+    "db:smoke": "pnpm --filter @tennis-meetup/api db:smoke",
+    "db:up": "docker compose up -d --wait postgres-dev postgres-test",
     "dev:api": "pnpm --filter @tennis-meetup/api dev",
     "dev:mobile": "pnpm --filter @tennis-meetup/mobile dev",
     "dev:web": "pnpm --filter @tennis-meetup/web dev",
-    "format": "prettier --write \"package.json\" \"pnpm-workspace.yaml\" \"tsconfig.base.json\" \"*.cjs\" \"scripts/**/*.mjs\" \"apps/**/*.{json,ts,tsx,mjs}\" \"services/**/*.{json,ts,tsx,mjs}\" \"packages/**/*.{json,ts,tsx,mjs}\"",
-    "format:check": "prettier --check \"package.json\" \"pnpm-workspace.yaml\" \"tsconfig.base.json\" \"*.cjs\" \"scripts/**/*.mjs\" \"apps/**/*.{json,ts,tsx,mjs}\" \"services/**/*.{json,ts,tsx,mjs}\" \"packages/**/*.{json,ts,tsx,mjs}\"",
+    "format": "prettier --write \"package.json\" \"pnpm-workspace.yaml\" \"tsconfig.base.json\" \"compose.yaml\" \"*.cjs\" \".github/**/*.{yml,yaml}\" \"scripts/**/*.mjs\" \"apps/**/*.{json,ts,tsx,mjs}\" \"services/**/*.{json,ts,tsx,mjs}\" \"packages/**/*.{json,ts,tsx,mjs}\"",
+    "format:check": "prettier --check \"package.json\" \"pnpm-workspace.yaml\" \"tsconfig.base.json\" \"compose.yaml\" \"*.cjs\" \".github/**/*.{yml,yaml}\" \"scripts/**/*.mjs\" \"apps/**/*.{json,ts,tsx,mjs}\" \"services/**/*.{json,ts,tsx,mjs}\" \"packages/**/*.{json,ts,tsx,mjs}\"",
     "lint": "eslint . --ext .js,.mjs,.cjs,.ts,.tsx",
     "test": "pnpm -r --if-present test",
+    "test:integration:db": "node scripts/run-db-integration.mjs",
     "typecheck": "pnpm -r --if-present typecheck"
   },
   "devDependencies": {
+    "@apidevtools/swagger-parser": "10.1.0",
     "@typescript-eslint/eslint-plugin": "6.21.0",
     "@typescript-eslint/parser": "6.21.0",
     "@types/node": "20.14.12",

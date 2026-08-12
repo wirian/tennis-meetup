@@ -1,7 +1,7 @@
 # Tennis Meetup MVP Product Brief v1
 
 **Version:** v1
-**Last updated:** 11 August 2026
+**Last updated:** 12 August 2026
 **Status:** Authoritative product-scope baseline for MVP discovery, UX, and technical design
 
 **Product sentence:** For adults who want to play tennis with a suitable nearby person, Tennis Meetup helps them find and arrange a hit by matching skill/UTR, location, availability, and preferred courts, while handing communication to WhatsApp after a match is accepted.
@@ -24,11 +24,17 @@ These are the current product decisions and are treated as scope constraints for
 
 - The first supported sport is tennis.
 - MVP users must be 18 or older.
+- Users confirm 18+ eligibility through explicit self-attestation. The MVP stores only the eligibility status, method, and timestamp; it does not collect a date of birth or identity documents. An under-18 decision cannot be reversed through self-service.
 - The product is available on web, iOS, and Android.
 - Matching primarily uses:
-  - playing skill and/or UTR;
+  - required self-reported playing skill, with optional UTR;
   - location or proximity; and
   - availability.
+- The matching profile requires one self-reported `SELF_REPORTED_V1` skill value: **Beginner**, **Developing**, **Intermediate**, or **Advanced**.
+- UTR is optional, self-reported, and unverified. When entered, it must be from 1.00 through 16.50 inclusive with no more than two decimal places.
+- A player's display name, skill, and entered UTR may be shown only in authenticated matching or request contexts. UTR is labelled **Self-reported**; exact location and contact details remain private.
+- The initial MVP geography is a Melbourne, Australia pilot using these approved approximate areas: Melbourne CBD, Albert Park, Carlton, Richmond, South Yarra, Toorak, Kooyong, Hawthorn, Kew, Brunswick, Essendon, and Brighton.
+- A player stores one approved approximate area and a travel radius of 5, 10, 15, 25, or 50 kilometres; 15 km is the initial default. Device coordinates may be used transiently to resolve an area but are never persisted, returned, or logged by the application. Manual area entry remains available for every permission outcome.
 - Players can create “Looking for a Hit” requests.
 - The system may proactively suggest suitable matches.
 - Players can select preferred nearby clubs or courts.
@@ -49,7 +55,7 @@ The MVP should test whether a focused matching flow can reduce the effort from �
 An adult tennis player who:
 
 - wants a singles or general hitting partner nearby;
-- can describe their playing level using UTR, a self-reported skill level, or both;
+- can describe their playing level using the required self-reported skill scale and, if available, optional UTR;
 - has one or more times when they are available; and
 - is willing to continue the conversation in WhatsApp after accepting a match.
 
@@ -63,7 +69,7 @@ These contexts are working segments, not validated research findings.
 
 ### Eligibility and safety boundary
 
-The MVP is for users aged 18+. The exact age-gating and identity-verification approach is not yet confirmed and is listed under Open Questions.
+The MVP is for users aged 18+. Users explicitly choose either **I confirm I am 18 or older** or **I am under 18**. Eligible users continue; under-18 users are restricted without a self-service bypass. Only the eligibility status, self-attestation method, and timestamp are retained. Date of birth and identity documents are not collected for the MVP.
 
 ## Product goal
 
@@ -88,13 +94,16 @@ The value comes from combining four pieces of context in one focused flow:
 
 The confirmed decisions define the product direction. The list below adds the minimum product mechanics needed to make that direction testable. Any item described as proposed, recommended, open, or subject to a decision is not a newly confirmed requirement.
 
-1. **Proposed baseline: Adult access and basic account setup**
+1. **Confirmed baseline: Adult access and basic account setup**
    - A player can create an account and is informed that the MVP is for people aged 18+.
    - A player can access the same core experience on web, iOS, and Android.
-   - Exact authentication and age-verification behavior remains open.
+   - Account access uses Supabase email/password with verification and recovery.
+   - The player completes the approved explicit self-attestation before entering matching features.
 
-2. **Proposed baseline: Player profile for matching**
-   - A player can provide their skill and/or UTR, general location, availability, and preferred nearby clubs/courts.
+2. **Confirmed baseline: Player profile for matching**
+   - A player provides a display name and one required self-reported skill value: Beginner, Developing, Intermediate, or Advanced.
+   - A player may provide an optional unverified UTR from 1.00 through 16.50 with no more than two decimal places.
+   - General location, availability, and preferred nearby clubs/courts remain separate profile sections governed by their own approved contracts.
    - A player can update these details as they change.
    - The profile contains only information needed to support matching and the post-acceptance handoff.
 
@@ -193,8 +202,7 @@ These are valuable directions but are intentionally deferred until the core matc
 These statements are used to make the brief workable, but they are not confirmed requirements and must not be treated as approved scope without product sign-off.
 
 - The first use case is primarily one player looking for one other player, rather than groups or organized events.
-- A player can provide a useful initial skill signal without mandatory official UTR verification.
-- Approximate location or a selected area is sufficient for initial matching; exact home addresses are neither needed nor desirable.
+- Melbourne is expected to offer stronger early player/club liquidity and better alignment with UTR-based matching than Auckland; this is the launch hypothesis behind the confirmed geography and should be validated with pilot data.
 - Availability can initially be represented as a small number of time windows rather than a full calendar.
 - Preferred clubs/courts can be represented by a manageable list or location-backed selection rather than a complete booking catalogue.
 - Players are willing to manage exact time, court confirmation, and other logistics in WhatsApp.
@@ -202,15 +210,15 @@ These statements are used to make the brief workable, but they are not confirmed
 - A simple match state such as active, dismissed, accepted, cancelled, or expired is sufficient for the first test.
 - Basic reporting and blocking are necessary operational controls for an adult stranger-matching product, even though the prompt does not define the policy or workflow.
 - The same core product behavior should be available across web, iOS, and Android; the implementation approach is a technical-design decision.
-- A small initial geographic launch or controlled supply of players may be needed to make matching useful; the launch market is not yet specified.
+- Concentrating early player and court supply within the approved Melbourne pilot areas may be needed to make matching useful.
 
 ## Recommendations
 
-These are proposed defaults for the MVP. They are intentionally separate from Confirmed Requirements and should be accepted, changed, or rejected before they become design or engineering commitments.
+These are proposed defaults for the MVP. They are intentionally separate from Confirmed Requirements and should be accepted, changed, or rejected before they become design or engineering commitments. Any accepted recommendation is explicitly marked and mirrored under Confirmed Requirements.
 
-### Recommendation 1: Use self-reported skill with optional UTR
+### Recommendation 1: Use self-reported skill with optional UTR — Accepted
 
-**Recommendation:** Let players enter a self-reported skill level and optionally provide UTR; do not make official UTR verification a prerequisite for MVP.
+**Accepted decision:** Require a plain-language self-reported skill using Beginner, Developing, Intermediate, or Advanced. Allow an optional unverified UTR from 1.00 through 16.50 with no more than two decimal places; do not require official UTR verification. Skill and entered UTR may be shown in authenticated matching/request contexts, with UTR labelled **Self-reported**. This decision is included under Confirmed Requirements above.
 
 **Reason:** This reduces onboarding friction and supports players who do not have a UTR while still using UTR where available.
 
@@ -304,9 +312,9 @@ These are proposed defaults for the MVP. They are intentionally separate from Co
 
 **Fallback:** Allow user-entered court names or expand the curated list after the matching loop is working.
 
-### Recommendation 9: Use a clear 18+ gate with minimal data collection
+### Recommendation 9: Use a clear 18+ self-attestation with minimal data collection — Accepted
 
-**Recommendation:** Require a date-of-birth or age confirmation that blocks under-18 users from MVP access, and avoid collecting identity documents unless a later safety decision requires them.
+**Accepted decision:** Require explicit 18+ self-attestation that blocks under-18 users from MVP matching access. Store only status, method, and timestamp; do not collect a date of birth or identity documents. An under-18 decision cannot be self-reversed. This decision is included under Confirmed Requirements above.
 
 **Reason:** It makes the eligibility boundary explicit while keeping onboarding and sensitive-data exposure small.
 
@@ -356,55 +364,50 @@ These are proposed defaults for the MVP. They are intentionally separate from Co
 
 These items remain unresolved. They should not be converted into Confirmed Requirements by implication. The first five are the most likely to affect UX and technical design.
 
-1. **What is the exact age-gating approach?**
-   - Self-attestation, date-of-birth gate, identity/age verification, or another control?
-   - What happens when a user cannot or will not satisfy it?
+1. **What are the skill and UTR compatibility thresholds for matching?**
+   - How far apart can two self-reported skill values or UTR values be and still be considered compatible?
+   - How should matching behave when only one player supplies UTR?
 
-2. **What does “skill/UTR” mean operationally in the MVP?**
-   - Is self-reported skill mandatory, is UTR optional, and which level scale or bands are shown?
-   - Is any UTR lookup or verification required?
-
-3. **What is the acceptance model?**
+2. **What is the acceptance model?**
    - Does the request owner accept a candidate, do both players need to accept, or is another model intended?
    - Exactly when does the WhatsApp handoff become available?
 
-4. **How is WhatsApp contact enabled safely?**
+3. **How is WhatsApp contact enabled safely?**
    - Do users exchange phone numbers, use a WhatsApp link, use a user-controlled contact method, or rely on another handoff?
    - Is explicit consent required from both users before any contact detail is revealed?
 
-5. **What is the source and coverage of clubs/courts?**
+4. **What is the source and coverage of clubs/courts?**
    - Is there a curated list, user-entered places, map search, or a club data provider?
    - Can players select a place not already in the product?
 
-6. **How should availability be represented?**
+5. **How should availability be represented?**
    - Fixed time windows, date-specific slots, recurring availability, or another format?
    - How quickly do requests expire or become stale?
 
-7. **What does “proactively suggest” require in v1?**
+6. **What does “proactively suggest” require in v1?**
    - In-product suggestions only, push notifications, email, or another channel?
    - How frequently can suggestions be sent, and can users opt out?
 
-8. **What is the initial launch geography and supply strategy?**
-   - Which area will be used to test local liquidity?
+7. **How will supply be seeded in the confirmed Melbourne pilot?**
    - Will players, clubs, or organizers be seeded before public availability?
 
-9. **What is the minimum safety and moderation policy?**
+8. **What is the minimum safety and moderation policy?**
    - What must be reported, what happens after a report/block, and who handles urgent issues?
    - Is a safety notice or code of conduct required at onboarding?
 
-10. **What player information is visible before and after acceptance?**
+9. **What player information is visible before and after acceptance?**
     - Display name, profile photo, age band, skill/UTR, approximate location, preferred courts, and availability all need explicit visibility rules.
 
-11. **What is the minimum account and authentication model?**
-    - Email, phone, Apple/Google sign-in, or another option?
-    - Is a phone number required solely for WhatsApp handoff?
+10. **What is the minimum account and authentication model? — Partially resolved**
+    - Supabase Auth with email/password, email verification, and password recovery is confirmed for the MVP. Phone and Apple/Google sign-in are deferred.
+    - Whether a phone number is required solely for the WhatsApp handoff remains open.
 
-12. **What is the first success event for a “completed hit”?**
+11. **What is the first success event for a “completed hit”?**
     - WhatsApp handoff, mutual confirmation, a user check-in, or a later feedback signal?
 
 ## Success criteria
 
-The following are proposed MVP measures and hypotheses, not committed targets. Targets should be set after launch geography, supply, and instrumentation are known.
+The following are proposed MVP measures and hypotheses, not committed targets. Targets should be set after Melbourne pilot supply and instrumentation are known.
 
 ### Core outcome measures
 

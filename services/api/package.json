@@ -5,8 +5,22 @@
   "type": "module",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "dev": "node ../../scripts/run-shell.mjs api",
+    "db:smoke": "pnpm build && node dist/database/smoke.js",
+    "dev": "pnpm build && node dist/server.js",
+    "migrate": "pnpm build && node dist/database/migrate.js",
+    "migrations:check": "pnpm build && node dist/database/validate-migrations.js",
+    "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
+  },
+  "dependencies": {
+    "dotenv": "16.4.5",
+    "fastify": "4.28.1",
+    "jose": "5.9.6",
+    "pg": "8.12.0"
+  },
+  "devDependencies": {
+    "@types/pg": "8.11.6"
   }
 }

@@ -62,11 +62,11 @@
 | 2 | TM-002 | Establish PostgreSQL/PostGIS migrations and test database | Must Have | M | **Ready for Development** |
 | 3 | TM-003 | Add CI, API health, correlation IDs, and safe logging baseline | Must Have | M | **Ready for Development** |
 | 4 | TM-027 | Configure staging/production deployment and secrets | Must Have | M | **Ready for Development** |
-| 5 | TM-004 | Register/sign in and maintain authenticated sessions | Must Have | L | Not Ready for Development — auth provider and sign-in methods |
-| 6 | TM-005 | Confirm 18+ eligibility before protected matching | Must Have | M | Not Ready for Development — age policy |
-| 7 | TM-006 | Enforce account ownership across application resources | Must Have | M | Not Ready for Development — depends on TM-004/TM-005 |
-| 8 | TM-007 | Complete and edit the matching profile | Must Have | L | Not Ready for Development — skill/UTR rules |
-| 9 | TM-008 | Set approximate location and travel radius | Must Have | L | Not Ready for Development — location contract |
+| 5 | TM-004 | Register/sign in and maintain authenticated sessions | Must Have | L | **Ready for Development** — Supabase email/password confirmed |
+| 6 | TM-005 | Confirm 18+ eligibility before protected matching | Must Have | M | **Ready for Development** — self-attestation policy confirmed |
+| 7 | TM-006 | Enforce account ownership across application resources | Must Have | M | **Ready for Development** — TM-004/TM-005 baseline available |
+| 8 | TM-007 | Complete and edit the matching profile | Must Have | L | **Ready for Development** — skill/UTR/visibility contract approved and QA-reviewed |
+| 9 | TM-008 | Set approximate location and travel radius | Must Have | L | **Ready for Development** — Melbourne location contract approved and QA-reviewed |
 | 10 | TM-009 | Select preferred curated clubs and courts | Must Have | M | Not Ready for Development — court operations |
 | 11 | TM-010 | Set and manage one-off availability windows | Must Have | M | Not Ready for Development — time-window/expiry rules |
 | 12 | TM-011 | Create and publish a Looking for a Hit request | Must Have | L | Not Ready for Development — profile/location/availability contracts |
@@ -92,7 +92,11 @@
 ### Confirmed requirements
 
 - Tennis-first, adults 18+, web/iOS/Android.
+- Explicit 18+ self-attestation stores only status, method, and timestamp; under-18 decisions are not self-reversible.
 - Matching primarily uses skill/UTR, location/proximity, and availability.
+- Core profiles require one `SELF_REPORTED_V1` value: `BEGINNER`, `DEVELOPING`, `INTERMEDIATE`, or `ADVANCED`.
+- UTR is optional, self-reported, unverified, and validated from 1.00 through 16.50 inclusive with no more than two decimal places.
+- Display name, skill, and entered UTR are visible only in authenticated matching/request contexts; clients label UTR **Self-reported** and never expose exact location or contact details through the profile contract.
 - Users can create Looking for a Hit requests.
 - Users can select preferred nearby clubs/courts.
 - WhatsApp is used after the accepted match state; no in-app chat.
@@ -103,28 +107,26 @@
 
 - One active accepted player per request in MVP; doubles/multiple acceptance is deferred.
 - Exact timing and court logistics happen in WhatsApp after acceptance.
-- Manual area entry and curated courts can support the controlled launch geography.
+- Manual area entry supports the confirmed Melbourne pilot; curated-court coverage remains an assumption until TM-009.
 - One profile supplies defaults for multiple requests; a request snapshots matching inputs at publish time.
 - Profile photos, biographies, ratings, reviews, and social fields are not MVP contract fields.
 
 ### Open questions that affect readiness
 
-1. Exact 18+ verification and authentication methods.
-2. Skill scale, UTR range/validation, and compatibility thresholds.
-3. Location precision, area source, radius units/limits, and retention.
-4. Court-data ownership, identifiers, coverage, and update process.
-5. Availability window format, time zones, expiry, and Upcoming/Active semantics.
-6. One-sided versus mutual acceptance and treatment of other interests.
-7. WhatsApp contact source, consent, URL/deep-link format, fallback, and expiry.
-8. Report/block moderation workflow, roles, escalation, and retention.
-9. Proactive suggestion channel, frequency, and notification permission.
+1. Skill/UTR compatibility thresholds and matching behavior when one player has no UTR.
+2. Court-data ownership, identifiers, coverage, and update process.
+3. Availability window format, time zones, expiry, and Upcoming/Active semantics.
+4. One-sided versus mutual acceptance and treatment of other interests.
+5. WhatsApp contact source, consent, URL/deep-link format, fallback, and expiry.
+6. Report/block moderation workflow, roles, escalation, and retention.
+7. Proactive suggestion channel, frequency, and notification permission.
 
 ## 3. Epic summary
 
 | Epic | Name | Goal/value | Dependencies | Completion criteria |
 |---|---|---|---|---|
 | TM-E01 | Project Foundation | Establish a runnable, testable, deployable monorepo baseline. | Approved architecture. | Workspace, DB migrations, CI, health, logging, and environments work. |
-| TM-E02 | Authentication & Account | Let eligible adults register/sign in and access protected areas. | Auth provider and age policy. | Sessions, User mapping, eligibility, and ownership checks work on all clients. |
+| TM-E02 | Authentication & Account | Let eligible adults register/sign in and access protected areas. | Supabase project configuration and age policy. | Sessions, User mapping, eligibility, and ownership checks work on all clients. |
 | TM-E03 | Player Profile | Capture the minimum information needed to match a player. | Skill/UTR decision; profile API. | User can complete/edit a privacy-safe profile. |
 | TM-E04 | Location & Courts | Support approximate proximity and preferred places. | Location representation; court data source. | User can use permission or manual area entry and select curated courts. |
 | TM-E05 | Availability | Capture usable, time-zone-aware availability. | Availability/expiry decision. | User can add/edit/remove valid windows used by matching. |
@@ -217,8 +219,8 @@ Priority values are **Must Have**, **Should Have**, **Could Have**, or **Later**
 - **Technical tasks:** provider adapter; web session; mobile secure storage; API JWT verification; User upsert; protected route guards; auth integration tests.
 - **QA considerations:** web/mobile login; token expiry; wrong audience/issuer; cross-user access; provider outage.
 - **References:** Architecture — Authentication; Integration Design — Authentication and `/me`.
-- **Assumptions/open questions:** Provider and exact sign-in methods are Open Questions.
-- **Development status:** **Not Ready for Development** until provider and sign-in methods are selected.
+- **Confirmed implementation decision:** Supabase Auth with email/password, email verification, and password recovery. Phone and social sign-in are deferred.
+- **Development status:** **Ready for Development**.
 
 ### TM-005 — Confirm 18+ eligibility before protected matching
 
@@ -235,8 +237,8 @@ Priority values are **Must Have**, **Should Have**, **Could Have**, or **Later**
 - **Technical tasks:** eligibility schema/API; client gate; authorization middleware; audit event; tests for incomplete/eligible/restricted states.
 - **QA considerations:** bypass attempts from client; direct API access; state changes after sign-in; privacy of evidence.
 - **References:** Product Brief — 18+; UX Flow A; Integration Design — eligibility contract.
-- **Assumptions/open questions:** Exact verification method is unresolved.
-- **Development status:** **Not Ready for Development** until age policy is resolved.
+- **Confirmed implementation decision:** Use explicit self-attestation with **I confirm I am 18 or older** and **I am under 18**. Store only status, method, and timestamp; collect no date of birth or identity documents. An under-18 restriction is not self-reversible.
+- **Development status:** **Ready for Development**.
 
 ### TM-006 — Enforce account ownership across application resources
 
@@ -255,7 +257,8 @@ Priority values are **Must Have**, **Should Have**, **Could Have**, or **Later**
 - **QA considerations:** horizontal-access tests for every resource and both clients.
 - **References:** Architecture — Authorization; Integration Design — Authorization boundaries.
 - **Assumptions/open questions:** Admin/moderation roles are private operational work.
-- **Development status:** **Not Ready for Development** until TM-004/TM-005 are implemented and their policy decisions are resolved.
+- **Implementation note:** The shared current-actor, owner, participant, privacy-preserving 404, forbidden-action, and redacted audit foundation is implemented. Each dependent resource story must supply its concrete transaction-scoped lookup and horizontal-access API tests; TM-006 remains a cross-story closure check until those resources exist.
+- **Development status:** **Ready for Development** — TM-004 and TM-005 dependencies are available.
 
 ## TM-E03 — Player Profile
 
@@ -264,19 +267,22 @@ Priority values are **Must Have**, **Should Have**, **Could Have**, or **Later**
 - **User story:** As a tennis player, I want to save my display name, skill level, and optional UTR, so that suitable players can be found.
 - **Description:** Implement the profile form and API contract with plain-language guidance, optional unverified UTR, and privacy-safe response shapes.
 - **Acceptance criteria:**
-  - A user can save a display name and the approved self-reported skill value.
-  - UTR can be left blank; when entered, invalid format/range is rejected with a field error.
-  - The user can edit profile values without losing unrelated values.
-  - Other players do not receive private profile fields, exact location, or contact information.
-  - Web keyboard users and mobile screen-reader users can label, complete, and correct all fields.
+  - An eligible authenticated user can create and later load their profile using a trimmed display name of 1-80 characters and one approved self-reported skill value: Beginner, Developing, Intermediate, or Advanced.
+  - Before the first save, `GET /me/profile` returns the privacy-safe not-found response; a later `PUT /me/profile` creates the profile for the authenticated user without accepting a client-supplied owner ID.
+  - UTR can be omitted or `null`; when entered it must be a number from 1.00 through 16.50 inclusive with no more than two decimal places. Invalid type, range, precision, skill, display name, or unrecognized fields produce field-level validation errors and do not persist a partial update.
+  - Updating display name, skill, or UTR changes only the core profile. It does not clear location, availability, or preferred-court sections managed by later stories.
+  - Required/restricted users cannot access the profile endpoints, and one user cannot read or update another user's profile through client-supplied identifiers.
+  - Own-profile responses contain the approved aggregate shape; peer projections contain only display name, skill, and optional UTR and never contain owner/auth identifiers, exact location, or contact information. Clients label entered UTR **Self-reported**.
+  - Web keyboard users and mobile screen-reader users can identify, complete, and correct every field; validation is associated with its field, focus/announcement behavior is defined, entered values survive an API failure, and success is announced clearly.
 - **Priority:** Must Have
 - **Size:** L
-- **Dependencies:** TM-005, TM-006; skill/UTR decision.
+- **Dependencies:** TM-005, TM-006; approved skill/UTR/visibility decision.
 - **Technical tasks:** profile schema/migration; `GET/PUT /me/profile`; web/mobile forms; validation; profile response projections; unit/API/component tests.
 - **QA considerations:** empty/invalid UTR; text scaling; focus on errors; cross-user visibility.
 - **References:** Product Brief — profile/matching inputs; UX S05-S06; API Design — profile contract.
-- **Assumptions/open questions:** Final skill labels and UTR range are unresolved.
-- **Development status:** **Not Ready for Development** until skill/UTR rules are approved.
+- **Assumptions/open questions:** Compatibility thresholds and missing-UTR matching behavior remain deferred to TM-014 and are not part of this story.
+- **QA readiness:** Reviewed 12 August 2026. Happy path, update persistence, validation boundaries, authentication/eligibility, horizontal access, privacy projections, accessibility, loading, interruption, failure, and retry coverage are defined. No story-level blocker remains.
+- **Development status:** **Ready for Development** — approved 12 August 2026.
 
 ## TM-E04 — Location & Courts
 
@@ -285,19 +291,23 @@ Priority values are **Must Have**, **Should Have**, **Could Have**, or **Later**
 - **User story:** As a player, I want to choose where I play and how far I will travel, so that nearby requests are relevant without exposing my home location.
 - **Description:** Implement location permission explanation, OS permission path, manual area fallback, radius preference, and privacy-safe API storage.
 - **Acceptance criteria:**
-  - When location permission is allowed, the client converts the result to the approved approximate area/representation before persistence.
-  - When permission is denied, restricted, or unavailable, the user can enter an area manually and continue.
-  - Radius uses the approved units and bounds and rejects invalid values.
-  - The API does not return raw coordinates or exact home location to another player.
-  - Discovery can use the saved area/radius without requiring raw latitude/longitude query parameters.
+  - The initial catalogue contains the approved Melbourne pilot areas: Melbourne CBD, Albert Park, Carlton, Richmond, South Yarra, Toorak, Kooyong, Hawthorn, Kew, Brunswick, Essendon, and Brighton, each with a stable API-owned `area_` ID.
+  - The client shows a plain-language explainer before requesting location permission. When permission is allowed, transient device coordinates resolve to an approved approximate area before a separate preference save.
+  - Raw device coordinates are never persisted, returned, or written to application logs. Profile storage contains only `areaId` and `radiusKm`; profile deletion removes the preference and no location history is retained.
+  - When permission is denied, restricted, unavailable, fails, or resolves outside the pilot coverage, the user can search the curated area catalogue manually and continue.
+  - Radius is required in kilometres and accepts only 5, 10, 15, 25, or 50 km, with 15 km as the initial default. Invalid values and retired/unknown area IDs produce field-level validation errors without partial persistence.
+  - Own-profile responses show the selected area label and radius. Peer APIs never expose raw coordinates, an exact home location, catalogue geometry, or source-provider identifiers.
+  - Discovery can later use the saved area's shared coarse centroid and radius without raw latitude/longitude query parameters; matching thresholds and ordering remain TM-014.
+  - Web keyboard users and mobile screen-reader users can identify, complete, and correct the fields; permission, loading, empty, error, manual-fallback, and save-confirmation behavior is defined and preserves the user's draft.
 - **Priority:** Must Have
 - **Size:** L
-- **Dependencies:** TM-002, TM-004; location precision/area-source decision.
+- **Dependencies:** TM-002, TM-004, TM-005, TM-006, TM-007; approved Melbourne location contract.
 - **Technical tasks:** area model/API; PostGIS representation/index; web/mobile permission adapters; manual search UI; privacy projection; geospatial tests.
 - **QA considerations:** all permission states; boundary radius; no exact location in response/logs; offline/manual entry.
 - **References:** Product Brief — location/radius; UX S07/S29; Architecture — PostGIS; API Design — location contract.
-- **Assumptions/open questions:** Exact precision, area provider, units, and retention are unresolved.
-- **Development status:** **Not Ready for Development** until the location contract is approved.
+- **Assumptions/open questions:** Vicmap locality data is the reviewed offline seed source, not a runtime dependency. Pilot catalogue operations/refresh ownership remains an operational question and does not expand TM-008 into court-data management. Matching distance thresholds and relevance ordering remain deferred to TM-014.
+- **QA readiness:** Reviewed 12 August 2026. Happy path, permission alternatives, transient-coordinate privacy, manual search, fixed-radius boundaries, unknown/retired areas, owner authorization, pagination, loading/empty/error/confirmation states, draft preservation, and accessibility metadata are defined. No story-level blocker remains.
+- **Development status:** **Ready for Development** — approved and QA-reviewed 12 August 2026.
 
 ### TM-009 — Select preferred curated clubs and courts
 
@@ -815,10 +825,6 @@ Before coding, the QA Test Planner should review:
 
 | Story | Missing decision/action |
 |---|---|
-| TM-004 | Select managed auth provider and allowed sign-in methods. |
-| TM-005 | Resolve 18+ verification/evidence policy. |
-| TM-007 | Approve skill scale, UTR range/validation, and visibility. |
-| TM-008 | Approve location precision, area source, radius units/limits, and retention. |
 | TM-009 | Assign curated court-data ownership, coverage, IDs, and update process. |
 | TM-010 | Approve availability windows, time zones, expiry, and stale behavior. |
 | TM-013 | Approve request expiry and terminal-state behavior. |
@@ -861,7 +867,7 @@ The first stories for Software Developer/Codex are:
 1. **TM-001 — Initialize the TypeScript monorepo.** It creates the safe workspace boundary and lets all later work share tooling.
 2. **TM-002 — Establish PostgreSQL/PostGIS migrations and test database.** It validates the approved persistence/geospatial foundation before feature schemas grow.
 3. **TM-003 — Add CI, API health, correlation IDs, and safe logging baseline.** It makes every subsequent change testable and diagnosable.
-4. **TM-004 — Register/sign in and maintain authenticated sessions, after the auth provider decision.** Authentication is the prerequisite for all protected user work.
-5. **TM-007 — Complete and edit the matching profile, after skill/UTR rules are approved.** It is the smallest meaningful vertical slice that supplies inputs to location, requests, and matching.
+4. **TM-004 — Register/sign in and maintain authenticated sessions.** Supabase email/password is confirmed; authentication is the prerequisite for all protected user work.
+5. **TM-007 — Complete and edit the matching profile using the approved skill/UTR rules.** It is the smallest meaningful vertical slice that supplies inputs to location, requests, and matching.
 
-TM-004 and TM-007 should not start as feature-complete implementation until their listed decisions are resolved; scaffolding can proceed in parallel.
+TM-007's listed product decisions are resolved and its implementation can proceed. Matching compatibility remains a separate TM-014 decision.

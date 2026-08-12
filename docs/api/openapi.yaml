@@ -31,6 +31,8 @@ paths:
       tags: [Account]
       summary: Get the current account
       operationId: getMe
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
       responses:
         '200':
           description: Current account
@@ -40,12 +42,14 @@ paths:
                 $ref: '#/components/schemas/UserAccount'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /me/eligibility:
     post:
       tags: [Account]
       summary: Record adult eligibility
-      description: Provisional shape pending the final 18+ verification policy.
+      description: Records the user's immutable MVP self-attestation. No date of birth or identity document is accepted or stored.
       operationId: recordEligibility
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
@@ -68,10 +72,14 @@ paths:
                 $ref: '#/components/schemas/Eligibility'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /me/profile:
     get:
@@ -89,11 +97,13 @@ paths:
                 $ref: '#/components/schemas/PlayerProfile'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
     put:
       tags: [Profile]
-      summary: Replace the current player profile
+      summary: Create or replace the current player's core profile
       operationId: replaceMyProfile
       parameters:
         - $ref: '#/components/parameters/CorrelationId'
@@ -109,15 +119,6 @@ paths:
                 scale: SELF_REPORTED_V1
                 value: INTERMEDIATE
               utr: 4.2
-              location:
-                areaId: area_central-auckland
-                radiusKm: 15
-              availabilityWindows:
-                - start: '2026-08-20T10:00:00+12:00'
-                  end: '2026-08-20T12:00:00+12:00'
-                  timeZone: Pacific/Auckland
-              preferredCourtIds:
-                - crt_auckland_central_01
       responses:
         '200':
           description: Updated player profile
@@ -160,6 +161,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /me/profile/availability:
     put:
@@ -217,6 +222,42 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+
+  /locations/resolve:
+    post:
+      tags: [Locations and courts]
+      summary: Resolve transient device coordinates to an approved approximate area
+      description: |
+        Coordinates are used only for this request. They are not persisted, returned,
+        or included in application logs. A 422 response directs the client to manual area entry.
+      operationId: resolveArea
+      parameters:
+        - $ref: '#/components/parameters/CorrelationId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LocationResolutionInput'
+      responses:
+        '200':
+          description: Approved approximate area
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Area'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
 
@@ -299,14 +340,14 @@ paths:
                 value: INTERMEDIATE
               utr: 4.2
               location:
-                areaId: area_central-auckland
+                areaId: area_melbourne-cbd
                 radiusKm: 15
               availabilityWindows:
                 - start: '2026-08-20T10:00:00+12:00'
                   end: '2026-08-20T12:00:00+12:00'
-                  timeZone: Pacific/Auckland
+                  timeZone: Australia/Melbourne
               preferredCourtIds:
-                - crt_auckland_central_01
+                - crt_melbourne_central_01
       responses:
         '201':
           description: Created open request
@@ -323,7 +364,7 @@ paths:
                     scale: SELF_REPORTED_V1
                     value: INTERMEDIATE
                   utr: 4.2
-                  areaLabel: Central Auckland
+                  areaLabel: Melbourne CBD
                   distanceBand: null
                   availabilityWindows: []
                   preferredCourts: []
@@ -332,13 +373,13 @@ paths:
                   value: INTERMEDIATE
                 utr: 4.2
                 location:
-                  areaId: area_central-auckland
-                  areaLabel: Central Auckland
+                  areaId: area_melbourne-cbd
+                  areaLabel: Melbourne CBD
                   radiusKm: 15
                 availabilityWindows:
                   - start: '2026-08-20T10:00:00+12:00'
                     end: '2026-08-20T12:00:00+12:00'
-                    timeZone: Pacific/Auckland
+                    timeZone: Australia/Melbourne
                 preferredCourts: []
                 interestCount: 0
                 matchReasons: []
@@ -376,17 +417,16 @@ paths:
         - name: radiusKm
           in: query
           required: false
-          description: Proposed bounds; final units and limits remain open.
+          description: Optional discovery override in kilometres; TM-014 defines how it affects filtering and ordering.
           schema:
-            type: number
-            format: float
-            minimum: 1
-            maximum: 100
+            type: integer
+            enum: [5, 10, 15, 25, 50]
         - name: skillLevel
           in: query
           required: false
           schema:
             type: string
+            enum: [BEGINNER, DEVELOPING, INTERMEDIATE, ADVANCED]
         - name: availabilityFrom
           in: query
           required: false
@@ -1155,6 +1195,12 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Error'
+    UnprocessableContent:
+      description: Valid coordinates do not resolve to a current Melbourne pilot area
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
     Error:
       type: object
@@ -1202,16 +1248,19 @@ components:
           format: date-time
     EligibilityInput:
       type: object
+      additionalProperties: false
       required: [adultConfirmed, method]
       properties:
         adultConfirmed:
           type: boolean
+          description: True confirms the user is 18 or older; false records a non-self-reversible restricted state.
         method:
           type: string
-          description: Provisional enum pending final age-gating policy.
+          description: Approved MVP age-gating method.
           enum: [SELF_ATTESTATION]
     Eligibility:
       type: object
+      description: Immutable privacy-minimal eligibility audit result.
       required: [status, method, recordedAt]
       properties:
         status:
@@ -1224,6 +1273,7 @@ components:
           format: date-time
     Skill:
       type: object
+      additionalProperties: false
       required: [scale, value]
       properties:
         scale:
@@ -1231,19 +1281,22 @@ components:
           enum: [SELF_REPORTED_V1]
         value:
           type: string
-          description: Configured skill value; labels and compatibility rules remain product decisions.
+          enum: [BEGINNER, DEVELOPING, INTERMEDIATE, ADVANCED]
+          description: Required plain-language self-reported skill. Compatibility rules are defined by the matching story.
     LocationPreferenceInput:
       type: object
+      additionalProperties: false
       required: [areaId, radiusKm]
       properties:
         areaId:
           type: string
+          pattern: '^area_[a-z0-9-]+$'
+          example: area_hawthorn
         radiusKm:
-          type: number
-          format: float
-          minimum: 1
-          maximum: 100
-          description: Proposed MVP bounds; final units and limits remain open.
+          type: integer
+          enum: [5, 10, 15, 25, 50]
+          default: 15
+          description: Maximum preferred travel distance in kilometres.
     LocationPreference:
       allOf:
         - $ref: '#/components/schemas/LocationPreferenceInput'
@@ -1252,6 +1305,23 @@ components:
           properties:
             areaLabel:
               type: string
+              example: Hawthorn
+    LocationResolutionInput:
+      type: object
+      additionalProperties: false
+      required: [latitude, longitude]
+      description: Transient device coordinates; never persisted, returned, or logged by the application.
+      properties:
+        latitude:
+          type: number
+          format: double
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          format: double
+          minimum: -180
+          maximum: 180
     AvailabilityWindow:
       type: object
       required: [start, end, timeZone]
@@ -1265,7 +1335,7 @@ components:
         timeZone:
           type: string
           description: IANA time-zone identifier.
-          example: Pacific/Auckland
+          example: Australia/Melbourne
     AvailabilityInput:
       type: object
       required: [availabilityWindows]
@@ -1281,7 +1351,7 @@ components:
       properties:
         id:
           type: string
-          example: crt_auckland_central_01
+          example: crt_melbourne_central_01
         name:
           type: string
         clubName:
@@ -1301,17 +1371,56 @@ components:
               type: boolean
     Area:
       type: object
+      additionalProperties: false
       required: [id, label]
+      description: Approved approximate matching area. Coordinates and source-provider fields are private.
       properties:
         id:
           type: string
-          example: area_central-auckland
+          pattern: '^area_[a-z0-9-]+$'
+          example: area_melbourne-cbd
         label:
           type: string
+          example: Melbourne CBD
     PlayerProfileInput:
       type: object
-      required: [displayName, skill, location, availabilityWindows, preferredCourtIds]
+      additionalProperties: false
+      required: [displayName, skill]
       properties:
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+          description: Trimmed display name or alias visible in authenticated matching contexts.
+        skill:
+          $ref: '#/components/schemas/Skill'
+        utr:
+          type: number
+          format: float
+          nullable: true
+          minimum: 1
+          maximum: 16.5
+          multipleOf: 0.01
+          description: Optional self-reported, unverified UTR shown with a Self-reported label.
+    PlayerProfile:
+      type: object
+      required:
+        [
+          id,
+          displayName,
+          skill,
+          utr,
+          location,
+          areaLabel,
+          availabilityWindows,
+          preferredCourtIds,
+          preferredCourts,
+          updatedAt,
+        ]
+      properties:
+        id:
+          type: string
+          example: prf_0123456789abcdef0123456789abcdef
         displayName:
           type: string
           minLength: 1
@@ -1322,9 +1431,17 @@ components:
           type: number
           format: float
           nullable: true
-          description: Optional and unverified in MVP; final validation range is open.
+          minimum: 1
+          maximum: 16.5
+          multipleOf: 0.01
+          description: Optional self-reported, unverified UTR.
         location:
-          $ref: '#/components/schemas/LocationPreferenceInput'
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/LocationPreference'
+        areaLabel:
+          type: string
+          nullable: true
         availabilityWindows:
           type: array
           items:
@@ -1334,24 +1451,13 @@ components:
           maxItems: 20
           items:
             type: string
-    PlayerProfile:
-      allOf:
-        - $ref: '#/components/schemas/PlayerProfileInput'
-        - type: object
-          required: [id, areaLabel, preferredCourts, updatedAt]
-          properties:
-            id:
-              type: string
-              example: prf_01J123ABC
-            areaLabel:
-              type: string
-            preferredCourts:
-              type: array
-              items:
-                $ref: '#/components/schemas/CourtSummary'
-            updatedAt:
-              type: string
-              format: date-time
+        preferredCourts:
+          type: array
+          items:
+            $ref: '#/components/schemas/CourtSummary'
+        updatedAt:
+          type: string
+          format: date-time
     PlayerMatchView:
       type: object
       required: [displayName, skill, areaLabel, availabilityWindows, preferredCourts]
@@ -1364,6 +1470,10 @@ components:
           type: number
           format: float
           nullable: true
+          minimum: 1
+          maximum: 16.5
+          multipleOf: 0.01
+          description: Optional self-reported, unverified UTR; clients label it Self-reported.
         areaLabel:
           type: string
         distanceBand:
@@ -1388,6 +1498,9 @@ components:
           type: number
           format: float
           nullable: true
+          minimum: 1
+          maximum: 16.5
+          multipleOf: 0.01
         location:
           $ref: '#/components/schemas/LocationPreferenceInput'
         availabilityWindows:
@@ -1410,6 +1523,9 @@ components:
           type: number
           format: float
           nullable: true
+          minimum: 1
+          maximum: 16.5
+          multipleOf: 0.01
         location:
           $ref: '#/components/schemas/LocationPreferenceInput'
         availabilityWindows:

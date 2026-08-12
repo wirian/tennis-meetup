@@ -70,7 +70,7 @@ Clients never connect directly to PostgreSQL. The API is the trust boundary for 
 | Mobile | Expo React Native + TypeScript | Shared iOS/Android implementation with native permissions and deep links. Native apps or Flutter would increase platform/ecosystem divergence. |
 | API | Node.js + TypeScript, Fastify, Zod, modular monolith | Low ceremony, typed validation, shared language, and clear domain modules. NestJS or .NET are viable but add a different framework/runtime. |
 | Database | Managed PostgreSQL + PostGIS | Relational transactions plus first-class nearby queries. A document database or plain lat/lon calculations are less suitable for this core domain. |
-| Authentication | Managed OIDC provider; Supabase Auth is the initial default | Avoids custom password/session/recovery security work. Auth0 or Clerk are alternatives; the API still verifies tokens and enforces application authorization. |
+| Authentication | Supabase Auth with email/password, verification, and recovery | Avoids custom password/session/recovery security work. Phone and social sign-in are deferred; provider details remain behind adapters. |
 | Hosting | Vercel or equivalent for web; Render or equivalent managed PaaS for API; managed Postgres/Auth | Low operations overhead and GitHub-connected deploys. Cloud Run/Cloud SQL is a later alternative if scale or cloud standardization requires it. |
 | Mobile delivery | Expo EAS, TestFlight, and Google Play internal testing | Repeatable iOS/Android builds and staged release control. |
 | Court data | Curated court/club seed data | No map marketplace or live booking integration in MVP. A map/geocoding provider is a later adapter. |
@@ -151,9 +151,9 @@ This structure is the target implementation structure; this architecture documen
 ### MVP entities
 
 - **User:** application identity linked to the external auth subject.
-- **Eligibility record:** 18+ state and method/time required by the final policy.
+- **Eligibility audit event:** Immutable `ELIGIBLE` or `RESTRICTED` self-attestation with method and timestamp; no date of birth or identity document.
 - **PlayerProfile:** display name and matching preferences.
-- **SkillProfile:** normalized skill level and optional user-entered UTR.
+- **SkillProfile:** required `SELF_REPORTED_V1` value (`BEGINNER`, `DEVELOPING`, `INTERMEDIATE`, or `ADVANCED`) and optional self-reported, unverified UTR stored as a two-decimal number from 1.00 through 16.50.
 - **LocationPreference:** approximate origin/area and travel radius.
 - **AvailabilityWindow:** time window the player can play.
 - **ClubCourt:** curated court/club and approximate coordinates.
@@ -178,18 +178,18 @@ Future entities such as Sport, Booking, Payment, Message, Notification, League, 
 
 ## 7. Location and geospatial design
 
-PostGIS is justified because nearby requests and nearby clubs/courts are core product behavior. Use a GiST index on the location point, plus indexes on request status, availability end time, and normalized skill.
+PostGIS is justified because nearby requests and nearby clubs/courts are core product behavior. TM-008 approves this location baseline:
 
-Recommended representation:
+- The initial geography is Melbourne, Australia, with a curated suburb-level pilot catalogue: Melbourne CBD, Albert Park, Carlton, Richmond, South Yarra, Toorak, Kooyong, Hawthorn, Kew, Brunswick, Essendon, and Brighton.
+- `areas` owns stable `area_` IDs, public labels, a shared coarse centroid, a coarse resolution-coverage geometry, active state, and private source metadata. GiST indexes support coverage resolution and later distance queries.
+- The seed geometry is derived offline from the Victorian Government's [Vicmap Admin locality boundaries](https://discover.data.vic.gov.au/dataset/vicmap-admin-rest-api). There is no runtime map/geocoding dependency.
+- Web and mobile show a permission explainer before requesting device location. `POST /locations/resolve` uses coordinates only to choose an approved area; raw coordinates are never persisted, returned, or written to application logs.
+- Denied, restricted, unavailable, failed, and outside-pilot outcomes always retain the manual `GET /locations/areas` path.
+- `player_location_preferences` stores only one `areaId` and one approved radius per profile. Radius is measured in kilometres and is limited to 5, 10, 15, 25, or 50 km, with 15 km as the initial default.
+- The preference is retained until changed and is cascade-deleted with the profile. No coordinate or location-preference history is retained in MVP.
+- Own-profile responses include the area label and radius. Peer responses never include raw coordinates, exact home location, catalogue geometry, or source identifiers.
 
-- Mobile requests location permission only after explaining the benefit and manual fallback.
-- Convert raw device coordinates to an approved approximate point or area before persistence.
-- Store the approximate origin and travel radius; do not store or expose an exact home address by default.
-- Store curated court/club coordinates separately.
-- Query with `ST_DWithin` on the server and return a distance band, not exact coordinates.
-- Exclude blocked users, the current user's own request, inactive/expired requests, and duplicate resolved interests.
-
-The exact precision, units, retention, and location provider remain product decisions. A map SDK is not required for MVP; a curated list and manual area entry are sufficient.
+TM-014 will define the exact `ST_DWithin` discovery thresholds, distance bands, filters, and ordering. Store curated court/club coordinates separately under TM-009. A map SDK remains outside MVP.
 
 ## 8. Authentication, authorization, security, and privacy
 
@@ -198,6 +198,7 @@ The exact precision, units, retention, and location provider remain product deci
 - The API verifies token issuer, audience, signature, expiry, and subject.
 - The API separately enforces User status, 18+ eligibility, ownership, and relationship-based access.
 - Users can edit only their own profiles, requests, interests, and hits; request owners can review interests for their own requests.
+- ID-scoped owner/participant failures use a privacy-preserving not-found response; visible-but-forbidden actions use a safe forbidden response. Authorization denials are audited without logging target resource or related-user identifiers.
 - Contact details are never returned before the approved acceptance state.
 - Store approximate location, not exact home coordinates, and do not log coordinates or WhatsApp values.
 - Keep phone/contact details, tokens, and message content out of logs, analytics, URLs, and error traces.
@@ -236,7 +237,7 @@ Important rules:
 | OS location | Required on mobile when selected; manual area fallback always remains available. |
 | Court data | Curated seed/import process; no booking or live inventory. |
 | WhatsApp | Deep link/web handoff only; no message API or conversation storage. |
-| UTR | Optional user-entered value; official lookup requires later verification. |
+| UTR | Optional self-reported value from 1.00 through 16.50 with at most two decimal places; official lookup and verification are deferred. |
 | Maps/geocoding | Deferred unless manual area search cannot be supported by curated data. |
 | Push/email | Deferred until proactive channel, frequency, and consent are approved. |
 | Monitoring | Required with redaction and retention controls. |
@@ -312,17 +313,15 @@ The main trade-off is operational simplicity versus independent scaling. For the
 - Web/iOS/Android release and QA scope is high for a small team.
 - External WhatsApp handoff limits outcome visibility and recovery.
 
-### Open questions remaining before API design
+### Remaining open questions
 
-1. Exact 18+ verification and authentication methods.
-2. Skill scale, UTR validation, and compatibility rules.
-3. Location precision, storage, retention, units, and radius limits.
-4. Club/court source, identifiers, coverage, and update ownership.
-5. Availability windows, time zones, expiry, and Upcoming/Active semantics.
-6. One-sided versus mutual acceptance and the Match/Hit state machine.
-7. WhatsApp contact exchange, consent, fallback, and handoff event.
-8. Report/block behavior, moderation ownership, and retention.
-9. Proactive suggestion channel, frequency, and notification permissions.
+1. Skill/UTR compatibility rules and missing-UTR matching behavior.
+2. Club/court source, identifiers, coverage, and update ownership.
+3. Availability windows, time zones, expiry, and Upcoming/Active semantics.
+4. One-sided versus mutual acceptance and the Match/Hit state machine.
+5. WhatsApp contact exchange, consent, fallback, and handoff event.
+6. Report/block behavior, moderation ownership, and retention.
+7. Proactive suggestion channel, frequency, and notification permissions.
 
 ## 14. Decision register
 
@@ -330,7 +329,8 @@ The main trade-off is operational simplicity versus independent scaling. For the
 
 - Tennis-first MVP for adults aged 18+.
 - Web, iOS, and Android.
-- Profiles using skill/optional UTR, location/radius, availability, and preferred courts.
+- Core profiles use a required four-value self-reported skill and optional unverified UTR; location/radius, availability, and preferred courts are separate profile sections.
+- The initial location catalogue is the approved 12-area Melbourne pilot; profiles store an approximate area plus 5, 10, 15, 25, or 50 km radius and never store raw device coordinates.
 - Looking for a Hit requests, nearby discovery, interest, acceptance, cancellation, and completion.
 - WhatsApp after the approved match state.
 - No in-app chat or multi-sport MVP functionality.
@@ -340,6 +340,8 @@ The main trade-off is operational simplicity versus independent scaling. For the
 - TypeScript monorepo with Next.js web, Expo React Native mobile, and Fastify modular-monolith API.
 - Managed PostgreSQL/PostGIS for transactional and geospatial data.
 - Managed authentication with all application access mediated by the API.
+- Supabase Auth email/password for MVP account creation and sign-in, with verification and recovery.
+- Explicit 18+ self-attestation stored as an immutable status/method/timestamp audit event; no date of birth or identity documents.
 - Privacy-preserving approximate location and server-side visibility enforcement.
 - Deterministic, explainable, synchronous matching for MVP.
 - Curated court data; no map marketplace or booking integration.
@@ -348,7 +350,7 @@ The main trade-off is operational simplicity versus independent scaling. For the
 
 ### Recommendations
 
-- Use Supabase Auth/managed Postgres, Vercel or equivalent web hosting, a managed API PaaS such as Render, Expo EAS, GitHub Actions, and Sentry or equivalent.
+- Use Supabase managed Postgres, Vercel or equivalent web hosting, a managed API PaaS such as Render, Expo EAS, GitHub Actions, and Sentry or equivalent.
 - Snapshot request matching criteria at publish time unless product chooses live profile inheritance.
 - Start with in-product suggestions and manual location fallback.
 - Use manual moderation for MVP safety reports until an operating model is defined.

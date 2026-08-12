@@ -69,7 +69,7 @@ Example:
 
 ## 3. Authentication and authorization
 
-- The managed auth provider owns account creation, login, refresh, and recovery.
+- Supabase Auth owns email/password account creation, email verification, login, refresh, and password recovery. Phone and social sign-in are deferred.
 - Clients send short-lived bearer access tokens over HTTPS; web uses secure sessions and mobile uses platform-secure storage.
 - The API validates JWT issuer, audience, signature, expiry, and subject, then resolves the internal User.
 - The API, not the UI, enforces 18+ eligibility, ownership, relationship access, block rules, and handoff eligibility.
@@ -78,7 +78,16 @@ Example:
 - Match participants see only approved post-acceptance fields. Contact details are never exposed before the final accepted state.
 - Admin/moderation APIs are private, role-restricted, and audited; they are not part of the public client contract.
 
-`POST /api/v1/me/eligibility` is provisional until the 18+ policy is finalized. Its current proposal is `{ "adultConfirmed": true, "method": "SELF_ATTESTATION" }`; an under-18 user receives `403 AGE_RESTRICTED`.
+`POST /api/v1/me/eligibility` records the approved explicit self-attestation: `{ "adultConfirmed": true|false, "method": "SELF_ATTESTATION" }`. An eligible response records `ELIGIBLE`; an under-18 response records `RESTRICTED` and returns `403 AGE_RESTRICTED`. The decision is immutable through public APIs and stores only status, method, and timestamp—never date of birth or identity documents.
+
+### Ownership and relationship enforcement
+
+- The verified token determines the actor. Request bodies, query parameters, and path values never establish the current user.
+- User-owned and participant-only repositories return a minimal authorization view containing the owner or participant IDs plus the requested resource. State-changing handlers must perform the lookup inside the same transaction or lock scope used for the mutation.
+- For an opaque ID-scoped resource, missing ownership or participation returns the same `404 RESOURCE_NOT_FOUND` response as a missing resource so callers cannot enumerate private resources.
+- Use `403 FORBIDDEN` when the resource is already visible but the requested action is disallowed, including self-targeted actions.
+- Denied checks emit a redacted audit record with actor ID, action, resource type, reason, status, and correlation ID. Do not log resource IDs, owner/participant IDs, request bodies, contact details, or private resource fields.
+- Every story that introduces a profile, request, interest, match, hit, handoff, block, or report query must wire the shared authorization guard and add cross-user negative API tests. The generic TM-006 foundation does not invent those later resource schemas.
 
 ## 4. MVP endpoint catalogue
 
@@ -90,7 +99,8 @@ Example:
 | `PUT /me/profile` | Replace profile. | Current user. | `PlayerProfileInput` / `PlayerProfile`. | Optional. |
 | `PUT /me/profile/location` | Replace area and radius. | Current user. | `LocationPreferenceInput` / preference. | Optional. |
 | `PUT /me/profile/availability` | Replace profile windows. | Current user. | `AvailabilityInput` / windows. | Optional. |
-| `GET /locations/areas` | Search manual-entry areas. | Authenticated; no peer data. | `query`, cursor, limit / `AreaPage`. | No. |
+| `GET /locations/areas` | Search manual-entry areas. | Eligible current user; no peer data. | `query`, cursor, limit / `AreaPage`. | No. |
+| `POST /locations/resolve` | Resolve transient device coordinates to an approved area. | Eligible current user; no peer data. | `LocationResolutionInput` / `Area`; `422` uses manual fallback. | No persistence. |
 | `GET /courts` | List curated courts/clubs. | Authenticated. | area/query, cursor, limit / `CourtPage`. | No. |
 | `GET /courts/{courtId}` | Read curated court. | Authenticated. | Path ID / `Court`. | No. |
 | `POST /hit-requests` | Create and publish `OPEN` request. | Eligible current user. | `HitRequestInput` / `201 HitRequest`. | Required. |
@@ -131,30 +141,23 @@ With the exception of optional interest withdrawal and private moderation operat
     "scale": "SELF_REPORTED_V1",
     "value": "INTERMEDIATE"
   },
-  "utr": 4.2,
-  "location": {
-    "areaId": "area_central-auckland",
-    "radiusKm": 15
-  },
-  "availabilityWindows": [
-    {
-      "start": "2026-08-20T10:00:00+12:00",
-      "end": "2026-08-20T12:00:00+12:00",
-      "timeZone": "Pacific/Auckland"
-    }
-  ],
-  "preferredCourtIds": ["crt_auckland_central_01"]
+  "utr": 4.2
 }
 ```
 
-`displayName`, skill, location preference, and availability are required for an active request. UTR is optional and unverified. Profile photo, biography, ratings, singles/doubles preference, and social fields are not MVP contract fields.
+`PUT /me/profile` replaces only the core fields shown above. `displayName` and skill are required. Skill uses `SELF_REPORTED_V1` with `BEGINNER`, `DEVELOPING`, `INTERMEDIATE`, or `ADVANCED`. UTR is optional, self-reported, unverified, and restricted to 1.00 through 16.50 inclusive with no more than two decimal places.
+
+Location, availability, and preferred courts are separate sections managed by their dedicated endpoints. Until those sections are completed, `GET /me/profile` returns `location` and `areaLabel` as `null`, and availability/court collections as empty arrays. Updating core profile fields never clears those separate sections.
+
+Authenticated matching/request views may expose only display name, skill, optional UTR, and the separately approved matching context. Clients label an entered UTR **Self-reported**. They do not receive the profile owner ID, auth identity, exact location, or contact details. Profile photo, biography, ratings, singles/doubles preference, and social fields are not MVP contract fields.
 
 ### Data mapping
 
 | Source | API/data field | Transform and privacy rule |
 |---|---|---|
 | Auth subject | `User.externalSubject` | Validate JWT; map to internal opaque `usr_` ID. Never expose provider claims. |
-| Mobile location | `LocationPreference.areaId` / coarse point | Convert to approved area/approximation; discard raw coordinates by default. |
+| Device location | `Area.id` resolution result | Send transient latitude/longitude only to `POST /locations/resolve`; return an approved area and never persist, return, or application-log the coordinates. |
+| Area selection | `LocationPreference.areaId` / shared coarse centroid | Persist only the approved area ID and 5/10/15/25/50 km radius. The area centroid is catalogue data shared by all selectors, not a user coordinate. |
 | Profile inputs | Request criteria snapshot | Copy approved skill, UTR, area/radius, availability, and courts at publish so later profile edits do not silently mutate a live request. |
 | Court seed/import | `Court` | Normalize to internal ID/name/club/area/active record; do not leak provider IDs. |
 | WhatsApp contact | `Handoff.handoffUrl` | Return only after authorization; do not return a general phone field or log the URL. |
@@ -194,11 +197,15 @@ Acceptance locks the request row, rechecks ownership/state/eligibility/blocks, c
 
 ### Authentication
 
-Managed OIDC/auth is required. Provider details stay behind an adapter; the API validates issuer, audience, signature, expiry, and subject. Provider failure causes protected calls to fail closed with `503`.
+Supabase Auth with email/password is the approved MVP provider and sign-in method. Provider details stay behind adapters; the API validates asymmetric JWT issuer, `authenticated` audience, signature, expiry, role, anonymity flag, and subject. Provider failure causes protected calls to fail closed with `503`. Phone and social sign-in are deferred.
 
 ### Location and courts
 
-Mobile may use OS location permission. Denial or unavailability falls back to manual `areaId`. Courts and areas are API-owned curated data, loaded by reviewed imports. No live places provider or booking API is required.
+The initial location catalogue is the approved Melbourne pilot: Melbourne CBD, Albert Park, Carlton, Richmond, South Yarra, Toorak, Kooyong, Hawthorn, Kew, Brunswick, Essendon, and Brighton. Areas use stable API-owned IDs and reviewed offline seed data derived from Vicmap locality boundaries; source IDs and geometry stay private.
+
+Web and mobile show an explainer before requesting location permission. The resolver converts granted device coordinates to one approved area without persistence or third-party runtime calls. Denied, restricted, unavailable, failed, and outside-pilot states use `GET /locations/areas` for manual selection. `PUT /me/profile/location` stores only `areaId` and an approved radius in kilometres (5, 10, 15, 25, or 50; default 15). The preference is deleted with the profile and no location history is retained.
+
+Courts are separate API-owned curated data under TM-009. No live places provider or booking API is required.
 
 ### WhatsApp
 
@@ -292,17 +299,15 @@ The later QA/backlog phases should cover:
 - auth/database/court import/WhatsApp failure, `429`, timeout, and unknown write outcome;
 - OpenAPI schema compatibility, correlation IDs, rate limits, and sensitive-data redaction.
 
-Before backlog planning and implementation, resolve:
+Resolve these remaining decisions before implementing their dependent stories:
 
-1. 18+ verification and authentication methods.
-2. Skill scale, UTR validation, and matching thresholds.
-3. Location precision, area source, radius units/limits, and retention.
-4. Court data ownership, IDs, coverage, and updates.
-5. Availability windows, expiry, time zones, and Upcoming/Active semantics.
-6. One-sided versus mutual acceptance and treatment of other interests.
-7. WhatsApp contact source, consent, URL/deep-link format, fallback, and expiry.
-8. Moderation/report/block operations and retention.
-9. Proactive suggestion channel and notification permission.
+1. Skill/UTR compatibility thresholds and missing-UTR matching behavior.
+2. Court data ownership, IDs, coverage, and updates.
+3. Availability windows, expiry, time zones, and Upcoming/Active semantics.
+4. One-sided versus mutual acceptance and treatment of other interests.
+5. WhatsApp contact source, consent, URL/deep-link format, fallback, and expiry.
+6. Moderation/report/block operations and retention.
+7. Proactive suggestion channel and notification permission.
 
 ## 10. Decision register
 
@@ -310,8 +315,12 @@ Before backlog planning and implementation, resolve:
 
 - REST/JSON API for web and mobile under `/api/v1`.
 - Server-side authentication, authorization, ownership, eligibility, privacy, matching, and lifecycle enforcement.
+- Supabase Auth email/password with email verification and password recovery; no phone or social sign-in in MVP.
+- Explicit self-attested 18+ eligibility with immutable `ELIGIBLE`/`RESTRICTED` audit evidence; no date of birth or identity-document collection.
+- Core player profiles require one `SELF_REPORTED_V1` value (`BEGINNER`, `DEVELOPING`, `INTERMEDIATE`, or `ADVANCED`) and allow an optional unverified UTR from 1.00 through 16.50 with at most two decimal places.
+- Core profile writes are separate from location, availability, and preferred-court writes; peer-facing views expose only approved matching fields and label UTR as self-reported.
 - MVP resources for profile, location, availability, courts, hit requests, interests, matches, hits, and safety boundaries.
-- Approximate location and PostGIS-backed nearby discovery.
+- Approved 12-area Melbourne pilot catalogue, transient coordinate-to-area resolution, manual fallback, and profile storage limited to an area ID plus 5/10/15/25/50 km radius.
 - WhatsApp handoff only after the accepted match state; no message integration.
 - No runtime map/UTR provider dependency, push notifications, queues, brokers, or direct database access.
 
@@ -322,6 +331,7 @@ Before backlog planning and implementation, resolve:
 - `HitRequest` completion is represented by `Hit`, not a completed request state.
 - Curated internal court catalog and deterministic synchronous matching.
 - Redacted correlation-aware observability.
+- Shared owner/participant authorization guards with privacy-preserving 404s and redacted denial audit events.
 
 ### Recommendations
 

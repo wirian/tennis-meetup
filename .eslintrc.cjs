@@ -5,6 +5,10 @@ module.exports = {
     node: true,
   },
   ignorePatterns: ['.pnpm-store/', 'coverage/', 'dist/', 'node_modules/', 'docs/'],
+  parserOptions: {
+    ecmaVersion: 'latest',
+    sourceType: 'module',
+  },
   overrides: [
     {
       files: ['**/*.ts', '**/*.tsx'],

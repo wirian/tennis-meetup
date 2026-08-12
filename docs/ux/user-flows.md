@@ -16,8 +16,15 @@ These requirements are inherited directly from the approved Product Brief and co
 
 - Tennis is the first and only supported sport in the MVP.
 - Users must be 18 or older.
+- The 18+ gate uses explicit self-attestation with two choices: **I confirm I am 18 or older** and **I am under 18**. It collects no date of birth or identity document, and an under-18 response has no self-service reversal.
 - The product is available on web, iOS, and Android.
-- Matching primarily uses skill and/or UTR, location or proximity, and availability.
+- Matching primarily uses required self-reported skill with optional UTR, location or proximity, and availability.
+- Skill is a required structured choice: **Beginner**, **Developing**, **Intermediate**, or **Advanced**.
+- UTR is optional, self-reported, and unverified. When entered, it accepts 1.00 through 16.50 inclusive with no more than two decimal places.
+- Display name, skill, and entered UTR are visible only in authenticated matching/request contexts. UTR is labelled **Self-reported**; exact location and contact details remain hidden.
+- The initial geography is the 12-area Melbourne pilot: Melbourne CBD, Albert Park, Carlton, Richmond, South Yarra, Toorak, Kooyong, Hawthorn, Kew, Brunswick, Essendon, and Brighton.
+- Location stores one approved approximate area and one radius of 5, 10, 15, 25, or 50 km; 15 km is the initial default. Device coordinates may resolve an area transiently but are not saved, returned, or application-logged.
+- Manual area entry is available when permission is skipped, denied, restricted, unavailable, fails, or resolves outside the pilot.
 - Players can create "Looking for a Hit" requests.
 - The system may proactively suggest suitable matches.
 - Players can select preferred nearby clubs or courts.
@@ -30,7 +37,7 @@ These requirements are inherited directly from the approved Product Brief and co
 These recommendations make the confirmed product direction easy to use; they are not new confirmed product requirements.
 
 - Use a short, progressive onboarding flow with a visible step indicator and save-and-resume behavior.
-- Use a self-reported skill level with optional UTR unless the open UTR decision requires another model.
+- Use the approved required self-reported skill scale with optional self-reported UTR.
 - Use approximate location, a user-controlled travel radius, and selected clubs/courts; never show an exact home location.
 - Use a curated list of nearby clubs/courts at launch rather than a booking or marketplace experience.
 - Represent availability as one or more simple date-and-time windows for an active request. Avoid a full calendar in MVP.
@@ -55,23 +62,21 @@ These assumptions are used to make the flows concrete. They must not be treated 
 - The app can record that a WhatsApp handoff was opened or copied, but it cannot reliably observe what happens inside WhatsApp.
 - Basic report and block actions are needed for an adult stranger-matching product, subject to final moderation policy.
 - A player can browse requests without revealing their contact details.
-- A player can use the product if location permission is denied by entering an area manually.
 
 ## Open Questions
 
 The UX depends on these unresolved product decisions:
 
-1. What exact 18+ gate is required: self-attestation, date-of-birth gate, identity/age verification, or another control?
-2. Is self-reported skill required, is UTR optional, and what level scale or bands are shown?
-3. Is acceptance one-sided by the request owner, or must both players confirm before a match and WhatsApp handoff?
-4. How are WhatsApp contacts exchanged, and what explicit consent is required before contact details are revealed?
-5. What is the source and coverage of the club/court list? Can users add missing locations?
-6. How are availability windows represented, edited, expired, and compared?
-7. Are proactive suggestions in-product only, or do they include push notifications or email?
-8. Which profile fields are visible before and after acceptance?
-9. What account/authentication method is required, and is a verified phone number needed for the handoff?
-10. What are the report, block, moderation, and urgent-safety workflows?
-11. When is a hit considered Upcoming, Active, Completed, or Cancelled if exact scheduling occurs in WhatsApp?
+1. What skill/UTR compatibility thresholds will matching use when players have different signals or one player has no UTR?
+2. Is acceptance one-sided by the request owner, or must both players confirm before a match and WhatsApp handoff?
+3. How are WhatsApp contacts exchanged, and what explicit consent is required before contact details are revealed?
+4. What is the source and coverage of the club/court list? Can users add missing locations?
+5. How are availability windows represented, edited, expired, and compared?
+6. Are proactive suggestions in-product only, or do they include push notifications or email?
+7. Which profile fields are visible before and after acceptance?
+8. Is a verified phone number needed solely for the WhatsApp handoff? Account access is confirmed as Supabase email/password with verification and recovery.
+9. What are the report, block, moderation, and urgent-safety workflows?
+10. When is a hit considered Upcoming, Active, Completed, or Cancelled if exact scheduling occurs in WhatsApp?
 
 # UX principles
 
@@ -164,9 +169,9 @@ The primary action "Find a hit" remains visible on Home. "Create a request" is a
 
 2. **Sign up / Sign in**
    - **User goal:** Create or access an account.
-   - **Interaction:** Complete the configured account method.
+   - **Interaction:** Enter email and password to create an account or sign in.
    - **System response:** Creates a new account or returns the user to their saved step.
-   - **Open dependency:** The exact credential method is not confirmed.
+   - **Recovery:** Email verification and password recovery use the configured Supabase return link. Phone and social sign-in are not shown.
 
 3. **18+ eligibility**
    - **User goal:** Confirm eligibility before entering the matching experience.
@@ -381,25 +386,25 @@ The exact definitions of Upcoming and Active depend on whether a date/time is co
 
 ### Sign up / Sign in (S02)
 
-The exact fields depend on the Open Question about authentication.
-
-- Approved auth fields — required, provider-defined, clearly labeled.
-- **Continue** — validates and submits.
+- Email address — required, clearly labeled, with email keyboard/autocomplete where supported.
+- Password — required, clearly labeled, with a show/hide control that has an accessible name.
+- **Create account** or **Sign in** — validates and submits the selected mode.
 - **Back** — returns to Welcome.
-- **Forgot or cannot access account** — only if supported by the approved auth method.
+- **Forgot password** — sends recovery instructions and shows the same confirmation regardless of whether an account exists.
+- Email-verification state — asks the user to check their email without exposing account-existence details.
 
 Do not ask for tennis information on the credential screen. Keep account creation and profile creation conceptually separate.
 
 ### 18+ eligibility gate (S03)
 
-Recommended UX until the age rule is resolved:
-
-- Age confirmation or date of birth — required; exact control depends on product policy.
+- Required single-choice field: **Are you 18 or older?**
+- Choice: **I confirm I am 18 or older**.
+- Choice: **I am under 18**.
 - Short explanation: **You must be 18 or older to use Tennis Meetup MVP.**
 - **Continue** — validates eligibility.
-- **I am under 18** or an equivalent negative path — shows a non-judgmental blocked state and does not continue.
+- An under-18 response shows a non-judgmental blocked state, does not continue, and cannot be changed through self-service.
 
-Do not use a hidden age gate or allow the user to continue while the answer is incomplete.
+Do not use a hidden age gate or allow the user to continue while the answer is incomplete. Do not request or display a date of birth or identity-document control.
 
 ## S04-S10: Onboarding and profile
 
@@ -428,16 +433,20 @@ Actions:
 
 ### Skill and UTR (S06)
 
-- Skill level — recommended required structured choice; the scale and labels are an Open Question.
-- UTR — recommended optional numeric field until UTR requirements are decided.
-- Help link or inline explanation: **Use the level that best describes your current tennis. UTR is optional unless you have one.**
+- Skill level — required radio group or accessible select with these ordered choices:
+  - **Beginner** — I am learning the basics and building short rallies.
+  - **Developing** — I can serve, rally, keep score, and play casual sets.
+  - **Intermediate** — I can sustain rallies and play full matches consistently.
+  - **Advanced** — I use reliable strokes and tactics in regular competitive play.
+- Self-reported UTR — optional decimal field accepting 1.00 through 16.50 inclusive and no more than two decimal places.
+- Help text: **Use the level that best describes your current tennis. If you enter a UTR, other players will see it labelled Self-reported.**
 - **Continue** — validates the selected level and any UTR value.
-- **I don’t know my UTR** — leaves UTR blank and continues if self-reported skill is accepted.
+- **I don’t know my UTR** — clears UTR and continues with the required skill value.
 
 ### Location and travel radius (S07)
 
-- Approximate area — required for matching; can be populated from location permission or entered manually.
-- Travel radius — required recommended preference; use an accessible select or radio group rather than a slider alone. Values are configurable after the distance-unit decision.
+- Approximate area — required for matching; choose one approved Melbourne pilot area populated from location permission or manual catalogue search.
+- Travel radius — required radio group or accessible select with 5 km, 10 km, 15 km, 25 km, and 50 km; default to 15 km for a new preference. Do not use a slider alone.
 - **Use my location** — opens the permission explainer and then the system permission prompt.
 - **Enter an area manually** — opens area search or a text/select control.
 - **Continue** — validates that an area and radius exist.
@@ -704,7 +713,7 @@ Do not add social profile controls or sport selection.
 ### Location permission explainer (S29)
 
 - Heading: **Use your location to find nearby players**.
-- Explanation: **We use an approximate area and your travel radius for matching. Your exact location is not shown to other players.**
+- Explanation: **Allow location once to find an approximate Melbourne area. Tennis Meetup does not save your device coordinates.**
 - **Allow location** — invokes the operating-system permission prompt.
 - **Enter an area manually** — continues without device permission.
 - **Not now** — same manual fallback, if the user has not yet denied the prompt.
@@ -724,12 +733,12 @@ After success, show a confirmation and remove or hide the affected player/reques
 | Field or action | Trigger | Behaviour and message | Recovery |
 |---|---|---|---|
 | Account credentials | Continue or blur where appropriate | Identify the specific missing or invalid field in plain language. | Correct the field and retry. Preserve other entries. |
-| Age gate | Continue | If incomplete: **Confirm that you are 18 or older to continue.** If under 18: **Tennis Meetup MVP is for people aged 18 and over.** | Correct only if the value was entered incorrectly; otherwise stop access. |
+| Age gate | Continue | If incomplete: **Confirm that you are 18 or older to continue.** If under 18: **Tennis Meetup MVP is for people aged 18 and over.** | Choose an answer before submission. After an under-18 response is submitted, stop access and provide no self-service reversal. |
 | Display name | Continue | **Enter a name or alias other players can recognize.** | Focus the field and preserve other steps. |
-| Skill level | Continue | **Choose the level that best describes your current tennis.** | Select a configured level. Exact scale is open. |
-| UTR | Continue or field blur | **Enter a valid UTR or leave this blank if optional.** Numeric format and range follow the final UTR decision. | Correct or remove the value. |
+| Skill level | Continue | **Choose the level that best describes your current tennis.** | Select Beginner, Developing, Intermediate, or Advanced. |
+| UTR | Continue or field blur | **Enter a UTR from 1.00 to 16.50 using no more than two decimal places, or leave it blank.** | Correct or remove the value; preserve the display name and skill. |
 | Approximate area | Continue | **Choose an area so we can find nearby players.** | Use location or enter area manually. |
-| Travel radius | Continue | **Choose how far you are willing to travel.** | Select a configured value. |
+| Travel radius | Continue | **Choose a travel radius of 5, 10, 15, 25, or 50 km.** | Select one approved value; retain the area selection. |
 | Availability window | Add/continue | **Add a date, start time, and end time.** End time must be after start time. | Edit or remove the incomplete window. |
 | Preferred club/court | Continue | If optional, allow no selection with an explicit explanation. If required, **Choose at least one preferred club or court.** | Select a place or use the approved nearby-court option. |
 | Request publish | Publish | **Check the highlighted details before publishing your request.** Do not lose entered values. | Return to the first invalid section. |
@@ -782,6 +791,7 @@ Empty states should never imply a system failure. They should distinguish a vali
 |---|---|---|
 | Location denied | **We could not use your device location. You can still enter an area manually.** | Focus **Enter an area manually**; allow retry from Profile. |
 | Location unavailable | **Your location is not available right now.** | Offer retry and manual area entry. |
+| Location outside pilot | **That location is outside the current Melbourne pilot areas.** | Focus manual area search and retain the 15 km default or existing radius. |
 | Network offline | **You’re offline. Your changes are saved on this screen and will be sent when you’re connected.** | Keep inputs; show retry when connection returns. Only claim local save if supported. |
 | Request load failed | **We couldn’t load nearby requests.** | Offer **Try again** and **Back to Home**. Preserve filter choices. |
 | Publish failed | **Your request was not published. Your details are still here.** | Offer **Try again** and **Edit request**. |
@@ -880,7 +890,7 @@ The product should not become a different experience on web. The same task order
 | Priority | Risk or ambiguity | Why it matters | Mitigation or validation |
 |---|---|---|---|
 | High | Acceptance and WhatsApp consent are unresolved. | The most important state transition and privacy boundary cannot be finalized without this decision. | Resolve before architecture; prototype both one-sided and mutual-confirmation branches with users. |
-| High | Exact location and contact visibility are unclear. | Users may feel exposed or misunderstand who can see their details. | Use approximate areas and explicit pre-handoff copy; confirm visibility rules before design sign-off. |
+| High | Contact visibility remains unresolved. | Users may misunderstand who receives contact details after acceptance. | Keep location approximate and exact coordinates private; resolve contact consent before the handoff story. |
 | High | Empty local supply can make the product appear broken. | A valid no-results state may be mistaken for a technical failure. | Use honest empty states, constrained launch geography, and measure qualified-match rate. |
 | High | Skill/UTR terminology and scale are not defined. | People may not know which level to choose, producing poor matches and abandonment. | Define the scale, add plain-language examples, and test self-reported versus UTR flows. |
 | High | Availability and hit status may be inconsistent with WhatsApp. | Users may see an Upcoming or Active hit without a confirmed time or court. | Define the status model; distinguish availability windows from confirmed logistics. |
@@ -911,21 +921,19 @@ The product should not become a different experience on web. The same task order
 - A user has multiple browser tabs or devices open: refresh the affected request or hit after a state-changing action and explain when another session changed it.
 - A user tries to cancel or complete an already-cancelled/completed hit: show the current state and do not apply the action twice.
 
-# Questions to resolve before Technical Architecture begins
+# Remaining product questions affecting architecture and implementation
 
-The following decisions affect data models, permissions, integrations, or state transitions and should be resolved before architecture is baselined:
+Authentication, 18+ self-attestation, core skill/UTR, and approximate-location boundaries are now confirmed. The following decisions still affect data models, permissions, integrations, or state transitions:
 
-1. **Account and age boundary** — approved authentication method, 18+ control, verification strength, and underage handling.
-2. **Player matching model** — skill/UTR scale, required versus optional values, UTR verification or lookup, and how a match is explained.
-3. **Location model** — whether the product stores device coordinates, an approximate area, or selected clubs/courts; precision, retention, units, and radius limits.
-4. **Club/court data source** — curated data, provider, user-entered places, coverage, and update ownership.
-5. **Availability and expiry** — window format, time zone, recurring versus one-off support, request expiry, and stale-state rules.
-6. **Acceptance state machine** — one-sided acceptance versus mutual confirmation, duplicate-action handling, and the exact point at which a match exists.
-7. **WhatsApp handoff and contact consent** — phone/contact exchange method, deep link or web fallback, what contact data is exposed, and what is measurable.
-8. **Hit lifecycle** — definitions for Awaiting confirmation, Upcoming, Active, Completed, Cancelled, and who can change each state.
-9. **Proactive suggestions** — in-product only versus push/email, opt-out requirements, frequency, and event triggers.
-10. **Safety and moderation** — report/block data, moderation ownership, deactivation behavior, retention, and urgent escalation path.
-11. **Profile visibility and privacy** — exact fields visible before and after acceptance, and whether any user verification signal is shown.
-12. **Instrumentation boundary** — which events are required to measure activation, qualified matches, acceptance, handoff, and completed hits without observing private WhatsApp conversations.
+1. **Player matching model** — skill/UTR compatibility thresholds, missing-UTR behavior, and how a match is explained.
+2. **Club/court data source** — curated data, provider, user-entered places, coverage, and update ownership.
+3. **Availability and expiry** — window format, time zone, recurring versus one-off support, request expiry, and stale-state rules.
+4. **Acceptance state machine** — one-sided acceptance versus mutual confirmation, duplicate-action handling, and the exact point at which a match exists.
+5. **WhatsApp handoff and contact consent** — phone/contact exchange method, deep link or web fallback, what contact data is exposed, and what is measurable.
+6. **Hit lifecycle** — definitions for Awaiting confirmation, Upcoming, Active, Completed, Cancelled, and who can change each state.
+7. **Proactive suggestions** — in-product only versus push/email, opt-out requirements, frequency, and event triggers.
+8. **Safety and moderation** — report/block data, moderation ownership, deactivation behavior, retention, and urgent escalation path.
+9. **Profile visibility and privacy** — exact fields visible before and after acceptance, and whether any user verification signal is shown.
+10. **Instrumentation boundary** — which events are required to measure activation, qualified matches, acceptance, handoff, and completed hits without observing private WhatsApp conversations.
 
-UX can proceed with prototypes using the labeled recommendations, but Technical Architecture should not treat those recommendations as final product rules until the decisions above are resolved.
+Future implementation should continue treating the unresolved items above as open decisions rather than confirmed product rules.
